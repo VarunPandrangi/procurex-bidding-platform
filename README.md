@@ -2,6 +2,8 @@
 
 ProcureX is a web app for running competitive procurement. A buyer publishes a request for quotation (RFQ), invited suppliers bid or negotiate, and the buyer compares offers before finalizing an award.
 
+![ProcureX sign-in for the buyer and supplier workspaces](docs/screenshots/role-sign-in.jpg)
+
 ## What you can try
 
 | Role | Workflow |
@@ -60,3 +62,16 @@ Use [backend/.env.example](backend/.env.example) as the local configuration refe
 - [Frontend source](frontend/src) contains the role-specific routes and UI.
 - [Project specification](MASTER_EXECUTION_FILE.md) describes the original workflow and requirements.
 - [QA report](QA_REPORT.md) records the original QA pass.
+
+## Follow a competitive enquiry
+
+```mermaid
+flowchart LR
+  A["Buyer publishes RFQ"] --> B["Invited suppliers submit separate offers"]
+  B --> C["Backend applies bidding rules"]
+  C --> D["Buyer compares offers"]
+  C --> E["Supplier sees its own rank"]
+  D --> F["Award and audit history"]
+```
+
+This workflow gives a procurement team a record of how offers changed and why an award was made. Open a buyer and supplier session side by side to see how each role's view differs.
