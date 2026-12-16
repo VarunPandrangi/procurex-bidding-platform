@@ -9,6 +9,8 @@ import {
   getNegotiationForBuyer,
   closeNegotiation,
   awardNegotiation,
+  listBuyerNegotiations,
+  listSupplierNegotiations,
 } from './negotiation.service';
 import {
   submitNegotiationBid,
@@ -23,6 +25,23 @@ import { SubmitBidInput, ReviseBidInput } from '../../shared/validators/bid.vali
 import { SimulationInput } from '../../shared/validators/award.validators';
 
 // ── Buyer handlers ──
+
+export async function listBuyerNegotiationsHandler(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    sendSuccess(res, await listBuyerNegotiations(req.user!.userId, req.params.id));
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listSupplierNegotiationsHandler(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const supplierId = await getSupplierIdFromUserId(req.user!.userId);
+    sendSuccess(res, await listSupplierNegotiations(supplierId));
+  } catch (error) {
+    next(error);
+  }
+}
 
 /**
  * @swagger

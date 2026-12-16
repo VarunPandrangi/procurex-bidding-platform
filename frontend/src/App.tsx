@@ -1,10 +1,11 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ToastContainer } from './components/ui/Toast'
 import { RoleGuard } from './components/layout/RoleGuard'
 import { AppShell } from './components/layout/AppShell'
 import { useAuthStore } from './store/authStore'
+import { getMeApi, refreshApi } from './api/auth.api'
 
 // ─── Lazy-loaded pages (route-level code splitting) ─────────
 const LoginPage = lazy(() => import('./pages/auth/LoginPage').then(m => ({ default: m.LoginPage })))
@@ -26,10 +27,12 @@ const RfqDetail = lazy(() => import('./pages/buyer/RfqDetail').then(m => ({ defa
 const AwardSimulation = lazy(() => import('./pages/buyer/AwardSimulation').then(m => ({ default: m.AwardSimulation })))
 const AwardFinalization = lazy(() => import('./pages/buyer/AwardFinalization').then(m => ({ default: m.AwardFinalization })))
 const KpiDashboard = lazy(() => import('./pages/buyer/KpiDashboard').then(m => ({ default: m.KpiDashboard })))
+const BuyerNegotiation = lazy(() => import('./pages/buyer/BuyerNegotiation').then(m => ({ default: m.BuyerNegotiation })))
 
 // Supplier
 const SupplierDashboard = lazy(() => import('./pages/supplier/SupplierDashboard').then(m => ({ default: m.SupplierDashboard })))
 const RfqViewPage = lazy(() => import('./pages/supplier/RfqViewPage').then(m => ({ default: m.RfqViewPage })))
+const SupplierNegotiation = lazy(() => import('./pages/supplier/SupplierNegotiation').then(m => ({ default: m.SupplierNegotiation })))
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -71,6 +74,33 @@ function RootRedirect() {
 }
 
 function App() {
+  const [initializing, setInitializing] = useState(true)
+  useEffect(() => {
+    let mounted = true
+    const restore = async () => {
+      try {
+        sessionStorage.removeItem('auth-store')
+      } catch {
+        // Some browser settings block Web Storage.
+      }
+      try {
+        const accessToken = await refreshApi()
+        if (!mounted) return
+        useAuthStore.getState().setAccessToken(accessToken)
+        const user = await getMeApi()
+        if (mounted) useAuthStore.getState().login(user, useAuthStore.getState().accessToken ?? accessToken)
+      } catch {
+        if (mounted) useAuthStore.getState().clearSession()
+      } finally {
+        if (mounted) setInitializing(false)
+      }
+    }
+    void restore()
+    return () => { mounted = false }
+  }, [])
+
+  if (initializing) return <PageLoader />
+
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
@@ -109,9 +139,11 @@ function App() {
             <Route path="rfqs" element={<RfqList />} />
             <Route path="rfqs/new" element={<RfqCreate />} />
             <Route path="rfqs/:id" element={<RfqDetail />} />
+            <Route path="rfqs/:id/edit" element={<RfqCreate />} />
             <Route path="rfqs/:id/simulate" element={<AwardSimulation />} />
             <Route path="rfqs/:id/award" element={<AwardFinalization />} />
             <Route path="kpis" element={<KpiDashboard />} />
+            <Route path="negotiations/:id" element={<BuyerNegotiation />} />
           </Route>
 
           {/* Supplier */}
@@ -125,6 +157,7 @@ function App() {
           >
             <Route index element={<SupplierDashboard />} />
             <Route path="rfqs/:id" element={<RfqViewPage />} />
+            <Route path="negotiations/:id" element={<SupplierNegotiation />} />
           </Route>
 
           {/* Root redirect */}

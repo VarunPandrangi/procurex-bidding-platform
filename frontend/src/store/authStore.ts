@@ -1,5 +1,4 @@
 import { create } from 'zustand'
-import { persist, createJSONStorage } from 'zustand/middleware'
 import { logoutApi } from '../api/auth.api'
 
 export type UserRole = 'ADMIN' | 'BUYER' | 'SUPPLIER'
@@ -20,12 +19,11 @@ interface AuthState {
   login: (user: User, token: string) => void
   setAccessToken: (token: string) => void
   setUser: (user: User | null) => void
+  clearSession: () => void
   logout: () => void
 }
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set) => ({
+export const useAuthStore = create<AuthState>()((set, get) => ({
       user: null,
       accessToken: null,
       isAuthenticated: false,
@@ -35,14 +33,10 @@ export const useAuthStore = create<AuthState>()(
         set({ accessToken: token }),
       setUser: (user) =>
         set({ user, isAuthenticated: !!user }),
+      clearSession: () =>
+        set({ user: null, accessToken: null, isAuthenticated: false }),
       logout: () => {
-        logoutApi() // fire-and-forget
+        void logoutApi(get().accessToken)
         set({ user: null, accessToken: null, isAuthenticated: false })
       },
-    }),
-    {
-      name: 'auth-store',
-      storage: createJSONStorage(() => sessionStorage),
-    }
-  )
-)
+}))

@@ -9,6 +9,7 @@ import {
   NegotiationSupplierStatus,
 } from '../../shared/types/enums';
 import { assertNegotiationTransition } from './negotiation-state-machine';
+import { awardAsSimulation, runNegotiationSimulation } from '../simulation/simulation.service';
 
 const NEGOTIATION_SELECT_FIELDS = [
   'id',
@@ -25,6 +26,23 @@ const NEGOTIATION_SELECT_FIELDS = [
   'created_at',
   'updated_at',
 ];
+
+function negotiationSummaries() {
+  return getDb()('negotiation_events as n')
+    .join('rfqs as r', 'n.parent_rfq_id', 'r.id')
+    .select('n.id', 'n.parent_rfq_id', 'n.status', 'n.bid_open_at', 'n.bid_close_at', 'r.title', 'r.rfq_number')
+    .orderBy('n.created_at', 'desc');
+}
+
+export function listBuyerNegotiations(buyerId: string, rfqId: string) {
+  return negotiationSummaries().where({ 'n.buyer_id': buyerId, 'n.parent_rfq_id': rfqId });
+}
+
+export function listSupplierNegotiations(supplierId: string) {
+  return negotiationSummaries()
+    .join('negotiation_suppliers as ns', 'ns.negotiation_id', 'n.id')
+    .where('ns.supplier_id', supplierId);
+}
 
 export async function createNegotiation(
   rfqId: string,
@@ -92,6 +110,12 @@ export async function createNegotiation(
       'MIN_SUPPLIERS',
       'At least 2 suppliers must be invited',
     );
+  }
+  if (new Set(input.invited_supplier_ids).size !== input.invited_supplier_ids.length) {
+    throw new AppError(422, 'DUPLICATE_SUPPLIER', 'Select each supplier only once');
+  }
+  if (Date.parse(input.bid_close_at) <= Math.max(Date.parse(input.bid_open_at), Date.now())) {
+    throw new AppError(422, 'INVALID_BID_WINDOW', 'The deadline must be after opening and in the future');
   }
 
   // Build supplier code map
@@ -282,22 +306,28 @@ export async function closeNegotiation(
     );
   }
 
-  if (negotiation.status !== NegotiationStatus.ACTIVE) {
+  const now = new Date();
+  const openDraft = negotiation.status === NegotiationStatus.DRAFT
+    && negotiation.bid_open_at && new Date(negotiation.bid_open_at) <= now;
+  if (negotiation.status !== NegotiationStatus.ACTIVE && !openDraft) {
     throw new AppError(
       409,
       'INVALID_STATE_TRANSITION',
-      'Only ACTIVE negotiations can be closed',
+      'Only open negotiations can be closed',
     );
   }
 
   const trx = await db.transaction();
 
   try {
-    const now = new Date();
     const [updated] = await trx('negotiation_events')
       .where({ id: negotiationId })
+      .whereIn('status', [NegotiationStatus.DRAFT, NegotiationStatus.ACTIVE])
       .update({ status: NegotiationStatus.CLOSED, updated_at: now })
       .returning(NEGOTIATION_SELECT_FIELDS);
+    if (!updated) {
+      throw new AppError(409, 'INVALID_STATE_TRANSITION', 'The negotiation is already closed');
+    }
 
     await createAuditEntry(
       {
@@ -317,25 +347,7 @@ export async function closeNegotiation(
 
     await trx.commit();
 
-    // Post-commit: WebSocket broadcast (fire-and-forget)
-    try {
-      const { getIO } = await import('../websocket/index');
-      const io = getIO();
-      if (io) {
-        io.to(`negotiation:${negotiationId}:buyer`).emit('negotiation:closed', {
-          negotiationId,
-        });
-        io.to(`negotiation:${negotiationId}:suppliers`).emit(
-          'negotiation:closed',
-          { negotiationId },
-        );
-      }
-    } catch (wsErr) {
-      logger.error('Failed to broadcast negotiation:closed', {
-        negotiationId,
-        error: wsErr,
-      });
-    }
+    await broadcastNegotiationClosed(negotiationId);
 
     logger.info('Negotiation closed', { negotiationId, buyerId });
 
@@ -343,6 +355,41 @@ export async function closeNegotiation(
   } catch (err) {
     await trx.rollback();
     throw err;
+  }
+}
+
+async function broadcastNegotiationClosed(negotiationId: string): Promise<void> {
+  try {
+    const { getIO } = await import('../websocket/index');
+    getIO()?.to([`negotiation:${negotiationId}:buyer`, `negotiation:${negotiationId}:suppliers`])
+      .emit('negotiation:closed', { negotiationId });
+  } catch (error) {
+    logger.error('Failed to broadcast negotiation:closed', { negotiationId, error });
+  }
+}
+
+export async function closeExpiredNegotiations(now = new Date()): Promise<void> {
+  const db = getDb();
+  const openStates = [NegotiationStatus.DRAFT, NegotiationStatus.ACTIVE];
+  const candidates = await db('negotiation_events')
+    .whereIn('status', openStates).where('bid_close_at', '<=', now).select('id');
+  for (const { id } of candidates) {
+    const closed = await db.transaction(async (trx) => {
+      const [negotiation] = await trx('negotiation_events')
+        .where({ id }).whereIn('status', openStates).where('bid_close_at', '<=', now)
+        .update({ status: NegotiationStatus.CLOSED, updated_at: now })
+        .returning('parent_rfq_id');
+      if (!negotiation) return false;
+      await createAuditEntry({
+        rfqId: negotiation.parent_rfq_id,
+        eventType: AuditEventType.NEGOTIATION_CLOSED,
+        actorType: ActorType.SYSTEM,
+        actorId: null,
+        eventData: { negotiationId: id, parentRfqId: negotiation.parent_rfq_id, close_method: 'scheduled', closed_at: now.toISOString() },
+      }, trx);
+      return true;
+    });
+    if (closed) await broadcastNegotiationClosed(id);
   }
 }
 
@@ -381,14 +428,19 @@ export async function awardNegotiation(
     );
   }
 
+  await runNegotiationSimulation(negotiationId, buyerId, awardAsSimulation(params));
+
   const trx = await db.transaction();
 
   try {
     const now = new Date();
     const [updated] = await trx('negotiation_events')
-      .where({ id: negotiationId })
+      .where({ id: negotiationId, status: NegotiationStatus.CLOSED })
       .update({ status: NegotiationStatus.AWARDED, updated_at: now })
       .returning(NEGOTIATION_SELECT_FIELDS);
+    if (!updated) {
+      throw new AppError(409, 'INVALID_STATE_TRANSITION', 'The negotiation is no longer available for award');
+    }
 
     await createAuditEntry(
       {

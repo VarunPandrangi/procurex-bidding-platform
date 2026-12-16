@@ -51,13 +51,18 @@ export async function loginApi(credentials: LoginCredentials): Promise<LoginResp
 }
 
 export async function refreshApi(): Promise<string> {
-  const { data } = await api.post<RefreshResponse>('/api/auth/refresh')
-  return data.data.accessToken
+  const refresh = async () => {
+    const { data } = await api.post<RefreshResponse>('/api/auth/refresh')
+    return data.data.accessToken
+  }
+  return navigator.locks ? navigator.locks.request('procurex-refresh', refresh) : refresh()
 }
 
-export async function logoutApi(): Promise<void> {
+export async function logoutApi(accessToken: string | null): Promise<void> {
   try {
-    await api.post('/api/auth/logout')
+    if (accessToken) {
+      await api.post('/api/auth/logout', undefined, { headers: { Authorization: `Bearer ${accessToken}` } })
+    }
   } catch {
     // Fire-and-forget — don't block logout on server error
   }
@@ -68,7 +73,7 @@ export async function getMeApi(): Promise<MeResponse['data']> {
   return data.data
 }
 
-export async function exchangeTokenApi(token: string): Promise<LoginResponse['data']> {
-  const { data } = await api.post<LoginResponse>(`/api/auth/token-exchange`, { token })
-  return data.data
+export async function exchangeTokenApi(token: string): Promise<string> {
+  const { data } = await api.post<{ data: { rfqId: string } }>('/api/auth/token-exchange', { token })
+  return data.data.rfqId
 }

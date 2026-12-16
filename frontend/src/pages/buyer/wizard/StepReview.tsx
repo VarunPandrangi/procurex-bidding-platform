@@ -2,17 +2,19 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
 import { CaretDown, CaretUp } from '@phosphor-icons/react'
-import { createRfq, publishRfq, assignSuppliers, getAvailableSuppliers } from '../../../api/rfq.api'
+import { createRfq, publishRfq, updateRfq, getAvailableSuppliers } from '../../../api/rfq.api'
+import { requestError } from '../../../api/negotiation.api'
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog'
 import { useToast } from '../../../store/toastStore'
 import type { RfqFormData } from '../rfqFormSchema'
 
 interface StepReviewProps {
+  id?: string
   data: RfqFormData
   onBack: () => void
 }
 
-export function StepReview({ data, onBack }: StepReviewProps) {
+export function StepReview({ id, data, onBack }: StepReviewProps) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { toast } = useToast()
@@ -33,11 +35,9 @@ export function StepReview({ data, onBack }: StepReviewProps) {
 
   const createMutation = useMutation({
     mutationFn: () => {
-      const { supplier_ids, ...payload } = data
       const cleaned: Record<string, unknown> = {}
-      for (const [key, val] of Object.entries(payload)) {
-        if (val === '' || val === null) continue
-        cleaned[key] = val
+      for (const [key, value] of Object.entries(data)) {
+        if (value !== undefined) cleaned[key] = value === '' ? null : value
       }
       if (cleaned.bid_open_at) {
         cleaned.bid_open_at = new Date(cleaned.bid_open_at as string).toISOString()
@@ -45,10 +45,11 @@ export function StepReview({ data, onBack }: StepReviewProps) {
       if (cleaned.bid_close_at) {
         cleaned.bid_close_at = new Date(cleaned.bid_close_at as string).toISOString()
       }
-      return createRfq(cleaned)
+      return id ? updateRfq(id, cleaned) : createRfq(cleaned)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['buyer-rfqs'] })
+      if (id) queryClient.invalidateQueries({ queryKey: ['buyer-rfq', id] })
     },
   })
 
@@ -57,23 +58,24 @@ export function StepReview({ data, onBack }: StepReviewProps) {
       const rfq = await createMutation.mutateAsync()
       toast.success('Enquiry saved as draft.')
       navigate(`/buyer/rfqs/${rfq.id}`)
-    } catch {
-      toast.error('Failed to save draft.')
+    } catch (error) {
+      toast.error(requestError(error, 'Failed to save draft.'))
     }
   }
 
   async function handlePublish() {
+    let draftId: string | undefined
     try {
       const rfq = await createMutation.mutateAsync()
-      if (data.supplier_ids.length > 0) {
-        await assignSuppliers(rfq.id, data.supplier_ids)
-      }
-      await publishRfq(rfq.id)
+      draftId = rfq.id
+      await publishRfq(draftId)
       queryClient.invalidateQueries({ queryKey: ['buyer-rfqs'] })
-      toast.success('Enquiry published — suppliers will be notified.')
+      queryClient.invalidateQueries({ queryKey: ['buyer-rfq', draftId] })
+      toast.success('Enquiry published. Copy supplier invitations from the Overview tab.')
       navigate(`/buyer/rfqs/${rfq.id}`)
-    } catch {
-      toast.error('Failed to publish enquiry.')
+    } catch (error) {
+      toast.error(requestError(error, 'Failed to publish enquiry.'))
+      if (draftId) navigate(`/buyer/rfqs/${draftId}`)
     } finally {
       setShowPublishConfirm(false)
     }
@@ -242,7 +244,7 @@ export function StepReview({ data, onBack }: StepReviewProps) {
       <ConfirmDialog
         isOpen={showPublishConfirm}
         title="Publish this enquiry?"
-        message={`This will notify ${selectedSuppliers.length} suppliers and open the bid window${bidOpenFormatted ? ` on ${bidOpenFormatted}` : ''}.`}
+        message={`This makes the enquiry available to ${selectedSuppliers.length} suppliers. Bidding opens ${bidOpenFormatted ?? 'on the scheduled date'}.`}
         detail="Commercial terms will lock once the first supplier accepts."
         confirmLabel="Publish"
         confirmVariant="primary"

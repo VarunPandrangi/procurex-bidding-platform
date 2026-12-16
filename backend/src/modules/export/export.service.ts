@@ -35,6 +35,7 @@ export async function generateSupplierReceipt(rfqId: string, supplierId: string)
   // Get latest bid
   const bid = await db('bids')
     .where({ rfq_id: rfqId, supplier_id: supplierId, is_latest: true })
+    .whereNull('negotiation_id')
     .first();
 
   if (!bid) {
@@ -187,6 +188,7 @@ export async function generateExcelExport(rfqId: string, buyerId: string): Promi
   // Get all latest bids with items
   const latestBids = await db('bids')
     .where({ rfq_id: rfqId, is_latest: true })
+    .whereNull('negotiation_id')
     .orderBy('total_price', 'asc');
 
   const bidIds = latestBids.map((b: Record<string, unknown>) => b.id as string);
@@ -399,6 +401,7 @@ export async function generatePdfExport(rfqId: string, buyerId: string): Promise
 
   const latestBids = await db('bids')
     .where({ rfq_id: rfqId, is_latest: true })
+    .whereNull('negotiation_id')
     .orderBy('total_price', 'asc');
 
   const bidIds = latestBids.map((b: Record<string, unknown>) => b.id as string);

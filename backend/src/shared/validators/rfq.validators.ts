@@ -14,6 +14,7 @@ const rfqItemSchema = z.object({
 export const createRfqSchema = z.object({
   title: z.string().min(1, 'Title is required').max(500),
   items: z.array(rfqItemSchema).optional(),
+  supplier_ids: z.array(z.string().uuid()).max(200).optional(),
   // Bidding rules (all optional with server defaults)
   max_revisions: z.number().int().min(1).max(20).optional(),
   min_change_percent: z.number().min(0.01).max(100).optional(),
@@ -42,6 +43,7 @@ export const updateRfqSchema = z
   .object({
     title: z.string().min(1).max(500).optional(),
     items: z.array(rfqItemSchema).optional(),
+    supplier_ids: z.array(z.string().uuid()).max(200).optional(),
     max_revisions: z.number().int().min(1).max(20).optional(),
     min_change_percent: z.number().min(0.01).max(100).optional(),
     cooling_time_minutes: z.number().int().min(0).max(1440).optional(),

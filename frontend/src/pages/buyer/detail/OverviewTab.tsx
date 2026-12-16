@@ -3,12 +3,14 @@ import type { RfqDetail } from '../../../api/rfq.api'
 import { getRankings } from '../../../api/rfq.api'
 import { Badge } from '../../../components/ui/Badge'
 import { formatCurrency } from '../../../utils/format'
+import { useToast } from '../../../store/toastStore'
 
 interface OverviewTabProps {
   rfq: RfqDetail
 }
 
 export function OverviewTab({ rfq }: OverviewTabProps) {
+  const { toast } = useToast()
   const isPostClose = rfq.status === 'CLOSED' || rfq.status === 'AWARDED'
 
   const { data: rankings } = useQuery({
@@ -148,7 +150,7 @@ export function OverviewTab({ rfq }: OverviewTabProps) {
                 <th className="px-4 py-2.5 text-left font-medium text-text-secondary">Status</th>
                 <th className="px-4 py-2.5 text-left font-medium text-text-secondary">Credibility</th>
                 <th className="px-4 py-2.5 text-left font-medium text-text-secondary">Accepted At</th>
-                <th className="px-4 py-2.5 text-left font-medium text-text-secondary">Notes</th>
+                <th className="px-4 py-2.5 text-left font-medium text-text-secondary">Invitation</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-grey-100">
@@ -168,9 +170,22 @@ export function OverviewTab({ rfq }: OverviewTabProps) {
                       {s.credibility_class ? <Badge variant={s.credibility_class as 'EXCELLENT' | 'STABLE' | 'RISKY'} /> : '--'}
                     </td>
                     <td className="px-4 py-2.5 text-xs text-text-secondary">
-                      {(s as unknown as Record<string, unknown>).accepted_at ? String((s as unknown as Record<string, unknown>).accepted_at) : '--'}
+                      {s.accepted_at ? new Date(s.accepted_at).toLocaleDateString() : '—'}
                     </td>
-                    <td className="px-4 py-2.5 text-xs text-text-secondary">--</td>
+                    <td className="px-4 py-2.5 text-xs text-text-secondary">
+                      {['PUBLISHED', 'ACTIVE'].includes(rfq.status) && s.access_token &&
+                        Date.parse(s.access_token_expires_at ?? '') > Date.now() ? (
+                          <button type="button" className="text-blue hover:underline"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(`${window.location.origin}/access/${s.access_token}`)
+                                toast.success('Invitation link copied')
+                              } catch {
+                                toast.error('The browser couldn’t copy the invitation link.')
+                              }
+                            }}>Copy invitation</button>
+                        ) : '—'}
+                    </td>
                   </tr>
                 ))
               )}

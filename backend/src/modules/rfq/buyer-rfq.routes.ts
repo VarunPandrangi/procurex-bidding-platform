@@ -15,7 +15,7 @@ import {
 import { excelExportHandler, pdfExportHandler } from '../export/export.controller';
 import { getBuyerRankingsHandler } from '../ranking/ranking.controller';
 import { getFlagsHandler } from '../flags/flag.controller';
-import { createNegotiationHandler } from '../negotiation/negotiation.controller';
+import { createNegotiationHandler, listBuyerNegotiationsHandler } from '../negotiation/negotiation.controller';
 import { authenticate } from '../../middleware/authenticate';
 import { authorize } from '../../middleware/authorize';
 import { validate } from '../../middleware/validate';
@@ -72,6 +72,7 @@ router.post('/:id/award', validate(awardSchema), awardRfqHandler);
 
 // POST /api/buyer/rfqs/:id/negotiation — Create negotiation from CLOSED RFQ
 router.post('/:id/negotiation', validate(createNegotiationSchema), createNegotiationHandler);
+router.get('/:id/negotiations', listBuyerNegotiationsHandler);
 
 // GET /api/buyer/rfqs/:id/audit-log — Audit trail for this RFQ
 router.get('/:id/audit-log', getRfqAuditLogHandler);

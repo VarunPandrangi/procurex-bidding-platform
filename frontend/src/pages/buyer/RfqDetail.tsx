@@ -33,14 +33,16 @@ import { OverviewTab } from './detail/OverviewTab'
 import { LiveRankingsTab } from './detail/LiveRankingsTab'
 import { ComplianceFlagsTab } from './detail/ComplianceFlagsTab'
 import { AuditLogTab } from './detail/AuditLogTab'
+import { NegotiationRounds } from './detail/NegotiationRounds'
 
-type Tab = 'overview' | 'rankings' | 'flags' | 'audit'
+type Tab = 'overview' | 'rankings' | 'flags' | 'audit' | 'negotiations'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'rankings', label: 'Live Rankings' },
   { id: 'flags', label: 'Compliance Flags' },
   { id: 'audit', label: 'Audit Log' },
+  { id: 'negotiations', label: 'Negotiations' },
 ]
 
 export function RfqDetail() {
@@ -161,7 +163,7 @@ export function RfqDetail() {
 
       {/* Tab Bar */}
       <div className="bg-white rounded-lg border border-grey-200 shadow-card mb-6">
-        <div className="flex border-b border-grey-200 sticky top-0 z-10 bg-white rounded-t-lg">
+        <div className="flex flex-wrap border-b border-grey-200 sticky top-0 z-10 bg-white rounded-t-lg">
           {TABS.map((tab) => (
             <button
               key={tab.id}
@@ -191,6 +193,7 @@ export function RfqDetail() {
           {activeTab === 'rankings' && <LiveRankingsTab rfq={rfq} />}
           {activeTab === 'flags' && <ComplianceFlagsTab rfqId={rfq.id} />}
           {activeTab === 'audit' && <AuditLogTab rfqId={rfq.id} />}
+          {activeTab === 'negotiations' && <NegotiationRounds rfq={rfq} />}
         </div>
       </div>
 
@@ -198,7 +201,7 @@ export function RfqDetail() {
       <ConfirmDialog
         isOpen={confirmAction === 'publish'}
         title="Publish this enquiry?"
-        message={`This will notify ${rfq.suppliers.length} supplier${rfq.suppliers.length !== 1 ? 's' : ''} and open the bid window on ${rfq.bid_open_at ? new Date(rfq.bid_open_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'the scheduled date'}.`}
+        message="This makes the enquiry available to its assigned suppliers. Invitation links are in the Overview tab."
         detail="Commercial terms will lock once the first supplier accepts."
         confirmLabel="Publish"
         onConfirm={async () => { await publishMutation.mutateAsync() }}
@@ -208,7 +211,6 @@ export function RfqDetail() {
         isOpen={confirmAction === 'close'}
         title="Close this enquiry early?"
         message="No further bids will be accepted after closing. This cannot be undone."
-        detail="All suppliers will be notified that the bid window has closed."
         confirmLabel="Close Enquiry"
         confirmVariant="danger"
         onConfirm={async () => { await closeMutation.mutateAsync() }}
@@ -230,7 +232,7 @@ function ActionButtons({ rfq, onPublish, onClose, onExportExcel, onExportPdf, on
     <div className="flex items-center gap-2">
       {rfq.status === 'DRAFT' && (
         <>
-          <Button variant="secondary" size="sm" onClick={() => onNavigate(`/buyer/rfqs/${rfq.id}`)}>
+          <Button variant="secondary" size="sm" onClick={() => onNavigate(`/buyer/rfqs/${rfq.id}/edit`)}>
             <PencilSimple size={16} className="mr-1" /> Edit
           </Button>
           <Button size="sm" onClick={onPublish}>

@@ -2,7 +2,31 @@ import { getDb } from '../../config/database';
 import { RFQStatus, NegotiationStatus } from '../../shared/types/enums';
 import { AppError } from '../../middleware/error-handler';
 import { logger } from '../../config/logger';
-import { SimulationInput } from '../../shared/validators/award.validators';
+import { AwardInput, SimulationInput } from '../../shared/validators/award.validators';
+
+export function awardAsSimulation({ type, allocations }: AwardInput): SimulationInput {
+  if (type === 'single') {
+    if (allocations.length !== 1) {
+      throw new AppError(422, 'INVALID_ALLOCATION', 'A single award requires one supplier for all items');
+    }
+    if (allocations[0].item_ids?.length) {
+      return {
+        mode: 'item_split',
+        items: allocations[0].item_ids.map((rfq_item_id) => ({ rfq_item_id, supplier_id: allocations[0].supplier_id })),
+      };
+    }
+    return { mode: 'single_supplier', supplier_id: allocations[0].supplier_id };
+  }
+  const uniqueSuppliers = new Set(allocations.map(({ supplier_id }) => supplier_id));
+  if (uniqueSuppliers.size !== allocations.length || allocations.some(({ item_ids }) => !item_ids?.length)) {
+    throw new AppError(422, 'INVALID_ALLOCATION', 'Assign at least one item to each distinct supplier');
+  }
+  return {
+    mode: 'item_split',
+    items: allocations.flatMap(({ supplier_id, item_ids }) =>
+      (item_ids ?? []).map((rfq_item_id) => ({ rfq_item_id, supplier_id }))),
+  };
+}
 
 // ── Response interface ──
 

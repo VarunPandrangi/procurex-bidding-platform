@@ -5,6 +5,7 @@ import {
   reviseNegotiationBidHandler,
   getSupplierNegotiationRankingHandler,
   getNegotiationBidStatusHandler,
+  listSupplierNegotiationsHandler,
 } from './negotiation.controller';
 import { authenticate } from '../../middleware/authenticate';
 import { authorize } from '../../middleware/authorize';
@@ -16,6 +17,7 @@ const router = Router();
 
 // All supplier negotiation routes require authentication and SUPPLIER role
 router.use(authenticate, authorize(UserRole.SUPPLIER));
+router.get('/', listSupplierNegotiationsHandler);
 
 // GET /api/supplier/negotiations/:id — View negotiation detail (supplier view)
 router.get('/:id', getSupplierNegotiationHandler);

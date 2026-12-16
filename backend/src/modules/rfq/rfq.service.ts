@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+import type { Knex } from 'knex';
 import { getDb } from '../../config/database';
 import {
   RFQStatus,
@@ -9,10 +11,10 @@ import { AppError } from '../../middleware/error-handler';
 import { createAuditEntry } from '../audit/audit.service';
 import { generateRfqNumber } from './rfq-number.service';
 import { assertTransition } from './rfq-state-machine';
-import { generateSupplierLinkToken } from '../../shared/utils/token';
 import { CreateRfqInput, UpdateRfqInput, AcceptRfqInput } from '../../shared/validators/rfq.validators';
 import { UpdateWeightsInput } from '../../shared/validators/kpi.validators';
 import { logger } from '../../config/logger';
+import { awardAsSimulation, runSimulation } from '../simulation/simulation.service';
 
 // Fields that become locked after first supplier acceptance
 const COMMERCIAL_FIELDS = [
@@ -106,6 +108,7 @@ export async function createRfq(
     if (input.weight_payment !== undefined) rfqData.weight_payment = input.weight_payment;
 
     const [rfq] = await trx('rfqs').insert(rfqData).returning(RFQ_SELECT_FIELDS);
+    if (input.supplier_ids?.length) await saveDraftSuppliers(trx, rfq.id, input.supplier_ids, true);
 
     // Insert items if provided
     let items: Record<string, unknown>[] = [];
@@ -218,6 +221,8 @@ export async function getBuyerRfq(
       'rfq_suppliers.status',
       'rfq_suppliers.accepted_at',
       'rfq_suppliers.decline_reason',
+      'rfq_suppliers.access_token',
+      'rfq_suppliers.access_token_expires_at',
       'rfq_suppliers.declaration_rfq_terms',
       'rfq_suppliers.declaration_no_collusion',
       'rfq_suppliers.declaration_confidentiality',
@@ -304,9 +309,13 @@ export async function updateRfq(
     }
 
     const [updatedRfq] = await trx('rfqs')
-      .where({ id: rfqId })
+      .where({ id: rfqId, status: RFQStatus.DRAFT })
       .update(updateData)
       .returning(RFQ_SELECT_FIELDS);
+    if (!updatedRfq) {
+      throw new AppError(409, 'RFQ_NOT_DRAFT', 'RFQ can only be updated in DRAFT status');
+    }
+    if (input.supplier_ids) await saveDraftSuppliers(trx, rfqId, input.supplier_ids, true);
 
     // Replace items if provided
     let items: Record<string, unknown>[];
@@ -466,107 +475,59 @@ export async function assignSuppliers(
   buyerId: string,
   supplierIds: string[],
 ): Promise<Record<string, unknown>[]> {
-  const db = getDb();
-
-  const rfq = await db('rfqs')
-    .where({ id: rfqId, buyer_id: buyerId })
-    .first();
-
-  if (!rfq) {
-    throw new AppError(404, 'RFQ_NOT_FOUND', 'RFQ not found');
-  }
-
-  if (rfq.status !== RFQStatus.DRAFT) {
-    throw new AppError(409, 'RFQ_NOT_DRAFT', 'Suppliers can only be assigned in DRAFT status');
-  }
-
-  // Validate all supplier_ids exist and are active
-  const suppliers = await db('suppliers')
-    .whereIn('id', supplierIds)
-    .andWhere('is_active', true)
-    .select(['id', 'unique_code']);
-
-  if (suppliers.length !== supplierIds.length) {
-    const foundIds = new Set(suppliers.map((s: { id: string }) => s.id));
-    const missingIds = supplierIds.filter((id) => !foundIds.has(id));
-    throw new AppError(
-      404,
-      'SUPPLIER_NOT_FOUND',
-      `One or more suppliers not found or inactive`,
-      missingIds.map((id) => ({ field: 'supplier_ids', message: `Supplier ${id} not found or inactive` })),
-    );
-  }
-
-  // Check for already-assigned suppliers
-  const existingAssignments = await db('rfq_suppliers')
-    .where('rfq_id', rfqId)
-    .whereIn('supplier_id', supplierIds)
-    .select('supplier_id');
-
-  if (existingAssignments.length > 0) {
-    const duplicateIds = existingAssignments.map((a: { supplier_id: string }) => a.supplier_id);
-    throw new AppError(
-      409,
-      'SUPPLIER_ALREADY_ASSIGNED',
-      'One or more suppliers are already assigned to this RFQ',
-      duplicateIds.map((id: string) => ({
-        field: 'supplier_ids',
-        message: `Supplier ${id} is already assigned`,
-      })),
-    );
-  }
-
-  const trx = await db.transaction();
-
-  try {
-    const expiryHours = parseInt(process.env.SUPPLIER_LINK_EXPIRY_HOURS || '72', 10);
-    const expiresAt = new Date(Date.now() + expiryHours * 60 * 60 * 1000);
-
-    const supplierMap = new Map(
-      suppliers.map((s: { id: string; unique_code: string }) => [s.id, s.unique_code]),
-    );
-
-    const assignments: Record<string, unknown>[] = [];
-
-    for (const supplierId of supplierIds) {
-      const supplierCode = supplierMap.get(supplierId)!;
-      const accessToken = generateSupplierLinkToken(supplierId, rfqId);
-
-      const [assignment] = await trx('rfq_suppliers')
-        .insert({
-          rfq_id: rfqId,
-          supplier_id: supplierId,
-          supplier_code: supplierCode,
-          access_token: accessToken,
-          access_token_expires_at: expiresAt,
-          status: SupplierAssignmentStatus.PENDING,
-        })
-        .returning([
-          'id',
-          'rfq_id',
-          'supplier_id',
-          'supplier_code',
-          'access_token',
-          'access_token_expires_at',
-          'status',
-          'created_at',
-        ]);
-
-      assignments.push(assignment);
+  return getDb().transaction(async (trx) => {
+    const rfq = await trx('rfqs').where({ id: rfqId, buyer_id: buyerId }).forUpdate().first();
+    if (!rfq) throw new AppError(404, 'RFQ_NOT_FOUND', 'RFQ not found');
+    if (rfq.status !== RFQStatus.DRAFT) {
+      throw new AppError(409, 'RFQ_NOT_DRAFT', 'Suppliers can only be assigned in DRAFT status');
     }
+    return saveDraftSuppliers(trx, rfqId, supplierIds, false);
+  });
+}
 
-    await trx.commit();
-
-    logger.info('Suppliers assigned to RFQ', {
-      rfqId,
-      supplierCount: assignments.length,
-    });
-
-    return assignments;
-  } catch (err) {
-    await trx.rollback();
-    throw err;
+async function saveDraftSuppliers(
+  trx: Knex.Transaction,
+  rfqId: string,
+  supplierIds: string[],
+  replace: boolean,
+): Promise<Record<string, unknown>[]> {
+  if (new Set(supplierIds).size !== supplierIds.length) {
+    throw new AppError(422, 'DUPLICATE_SUPPLIER', 'Select each supplier only once');
   }
+  const suppliers = await trx('suppliers')
+    .whereIn('id', supplierIds).andWhere('is_active', true).select('id', 'unique_code');
+  if (suppliers.length !== supplierIds.length) {
+    const foundIds = new Set(suppliers.map((supplier) => supplier.id));
+    throw new AppError(404, 'SUPPLIER_NOT_FOUND', 'One or more suppliers were not found or are inactive',
+      supplierIds.filter((id) => !foundIds.has(id)).map((id) => ({
+        field: 'supplier_ids', message: 'Supplier ' + id + ' was not found or is inactive',
+      })));
+  }
+
+  const existing = await trx('rfq_suppliers')
+    .where('rfq_id', rfqId).whereIn('supplier_id', supplierIds).select('supplier_id');
+  const existingIds = new Set(existing.map((supplier) => supplier.supplier_id));
+  if (!replace && existingIds.size) {
+    throw new AppError(409, 'SUPPLIER_ALREADY_ASSIGNED', 'One or more suppliers are already assigned to this RFQ',
+      [...existingIds].map((id) => ({ field: 'supplier_ids', message: 'Supplier ' + id + ' is already assigned' })));
+  }
+  if (replace) {
+    await trx('rfq_suppliers').where('rfq_id', rfqId).whereNotIn('supplier_id', supplierIds).del();
+  }
+
+  const hours = Number(process.env.SUPPLIER_LINK_EXPIRY_HOURS || 72);
+  const newAssignments = suppliers.filter((supplier) => !existingIds.has(supplier.id)).map((supplier) => ({
+    rfq_id: rfqId,
+    supplier_id: supplier.id,
+    supplier_code: supplier.unique_code,
+    access_token: randomBytes(32).toString('base64url'),
+    access_token_expires_at: new Date(Date.now() + hours * 3_600_000),
+    status: SupplierAssignmentStatus.PENDING,
+  }));
+  if (!newAssignments.length) return [];
+  return trx('rfq_suppliers').insert(newAssignments).returning([
+    'id', 'rfq_id', 'supplier_id', 'supplier_code', 'access_token', 'access_token_expires_at', 'status', 'created_at',
+  ]);
 }
 
 /**
@@ -1020,14 +981,19 @@ export async function awardRfq(
     );
   }
 
+  await runSimulation(rfqId, buyerId, awardAsSimulation(params));
+
   const trx = await db.transaction();
 
   try {
     const now = new Date();
     const [updated] = await trx('rfqs')
-      .where({ id: rfqId })
+      .where({ id: rfqId, status: RFQStatus.CLOSED })
       .update({ status: RFQStatus.AWARDED, updated_at: now })
       .returning(RFQ_SELECT_FIELDS);
+    if (!updated) {
+      throw new AppError(409, 'INVALID_STATE_TRANSITION', 'The enquiry is no longer available for award');
+    }
 
     await createAuditEntry(
       {

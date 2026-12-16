@@ -948,14 +948,26 @@ describe('Negotiation Integration Tests', () => {
 
   // ── POST /api/buyer/negotiations/:id/award — Award Negotiation ──
   describe('POST /api/buyer/negotiations/:id/award — Award Negotiation', () => {
-    it('should award CLOSED negotiation (200)', async () => {
-      const { rfqId } = await createClosedRfqScenario();
-
+    async function closedRoundWithOffer() {
+      const { rfqId, item1Id, item2Id } = await createClosedRfqScenario();
       const negotiation = await createTestNegotiation({
         parent_rfq_id: rfqId,
         buyer_id: buyerUser.id,
         status: 'CLOSED',
       });
+      await addNegotiationSupplier(negotiation.id, supplier1.supplierId, supplier1.uniqueCode);
+      await createTestNegotiationBid({
+        negotiation_id: negotiation.id, rfq_id: rfqId, supplier_id: supplier1.supplierId, supplier_code: supplier1.uniqueCode,
+        items: [
+          { rfq_item_id: item1Id, unit_price: 10, quantity: 100 },
+          { rfq_item_id: item2Id, unit_price: 15, quantity: 50 },
+        ],
+      });
+      return { rfqId, negotiation };
+    }
+
+    it('should award CLOSED negotiation (200)', async () => {
+      const { negotiation } = await closedRoundWithOffer();
 
       const res = await request
         .post(`/api/buyer/negotiations/${negotiation.id}/award`)
@@ -970,13 +982,7 @@ describe('Negotiation Integration Tests', () => {
     });
 
     it('should create NEGOTIATION_AWARDED audit entry with allocations', async () => {
-      const { rfqId } = await createClosedRfqScenario();
-
-      const negotiation = await createTestNegotiation({
-        parent_rfq_id: rfqId,
-        buyer_id: buyerUser.id,
-        status: 'CLOSED',
-      });
+      const { rfqId, negotiation } = await closedRoundWithOffer();
 
       await request
         .post(`/api/buyer/negotiations/${negotiation.id}/award`)

@@ -259,6 +259,7 @@ export async function submitBid(
     // Check no existing bid exists for this supplier
     const existingBid = await trx('bids')
       .where({ rfq_id: rfqId, supplier_id: supplierId, is_latest: true })
+      .whereNull('negotiation_id')
       .first();
 
     if (existingBid) {
@@ -480,6 +481,7 @@ export async function reviseBid(
     // Get the latest bid
     const latestBid = await trx('bids')
       .where({ rfq_id: rfqId, supplier_id: supplierId, is_latest: true })
+      .whereNull('negotiation_id')
       .first();
 
     if (!latestBid) {
@@ -752,6 +754,7 @@ export async function getBidStatus(
 
   const latestBid = await db('bids')
     .where({ rfq_id: rfqId, supplier_id: supplierId, is_latest: true })
+    .whereNull('negotiation_id')
     .first();
 
   if (!latestBid) {
@@ -802,6 +805,10 @@ async function ensureNegotiationActiveForBidding(
 ): Promise<Record<string, unknown>> {
   const now = new Date();
 
+  if (negotiation.bid_close_at && now >= new Date(negotiation.bid_close_at as string)) {
+    throw new AppError(409, 'BID_WINDOW_CLOSED', 'Negotiation bidding window has closed');
+  }
+
   if (negotiation.status === NegotiationStatus.DRAFT) {
     if (negotiation.bid_open_at && now >= new Date(negotiation.bid_open_at as string)) {
       // Auto-transition DRAFT → ACTIVE
@@ -821,10 +828,6 @@ async function ensureNegotiationActiveForBidding(
 
   if (negotiation.status !== NegotiationStatus.ACTIVE) {
     throw new AppError(409, 'BID_WINDOW_CLOSED', 'Negotiation bidding window is not active');
-  }
-
-  if (negotiation.bid_close_at && now > new Date(negotiation.bid_close_at as string)) {
-    throw new AppError(409, 'BID_WINDOW_CLOSED', 'Negotiation bidding window has closed');
   }
 
   return negotiation;

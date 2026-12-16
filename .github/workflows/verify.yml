@@ -1,0 +1,68 @@
+name: Verify ProcureX
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: procurement_ci
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres -d procurement_ci" --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/procurement_ci
+      REDIS_URL: redis://127.0.0.1:6379
+      HUSKY: '0'
+      JWT_SECRET: ci-disposable-access-token-key
+      JWT_REFRESH_SECRET: ci-disposable-refresh-token-key
+      SUPPLIER_LINK_SECRET: ci-disposable-test-link-key
+      BCRYPT_ROUNDS: '4'
+      RATE_LIMIT_MAX_ATTEMPTS: '10000'
+      LOG_LEVEL: error
+      PROCUREX_API_TARGET: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Build and verify API
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+          npm test -- --testPathIgnorePatterns tests/security
+      - name: Build and verify UI
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npm test
+          npx playwright install --with-deps chromium
+      - name: Run browser negotiation workflow
+        shell: bash
+        run: |
+          npm --prefix backend run migrate
+          npm --prefix backend run seed
+          node backend/dist/server.js > proc-x-api.log 2>&1 &
+          trap 'kill "$!" 2>/dev/null || true' EXIT
+          curl --retry 15 --retry-connrefused --retry-delay 1 --fail --silent "$PROCUREX_API_TARGET/api/health" || { cat proc-x-api.log; exit 1; }
+          npm --prefix frontend run test:e2e -- negotiation-workspace.spec.ts --reporter=line
