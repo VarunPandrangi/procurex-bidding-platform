@@ -1,9 +1,10 @@
 import React, { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Eye, EyeSlash, WarningCircle } from '@phosphor-icons/react'
+import { ArrowDownRight, ClipboardText, Gavel, ChartBar, Eye, EyeSlash, WarningCircle } from '@phosphor-icons/react'
 import { useAuthStore } from '../../store/authStore'
 import { loginApi } from '../../api/auth.api'
 import { Button } from '../../components/ui/Button'
+import './login.css'
 import { BrandMark } from '../../components/layout/Sidebar'
 
 export function LoginPage() {
@@ -66,27 +67,27 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-bg-base flex items-center justify-center px-5">
-      <div className="w-[420px] max-w-full bg-white rounded-[20px] shadow-xl border border-grey-200 p-12">
-        {/* Brand */}
-        <div className="flex items-center justify-center gap-2.5 mb-8">
-          <div className="w-6">
-            <BrandMark size="large" />
+    <main className="px-entry">
+      <header className="px-entry-brand">
+        <div aria-hidden="true"><BrandMark size="large" /></div>
+        <span>ProcureX</span>
+      </header>
+      <div className="px-entry-grid">
+        <section className="px-entry-overview" aria-labelledby="px-overview">
+          <ArrowDownRight size={32} aria-hidden="true" />
+          <div>
+            <h2 id="px-overview">From quotation<br />to <em>award.</em></h2>
+            <p>Run competitive enquiries and compare supplier offers in one workspace.</p>
           </div>
-          <span className="text-[22px] font-bold text-text-primary tracking-tight">
-            ProcureX
-          </span>
-        </div>
-
-        <div className="h-px bg-grey-200 mb-7" />
-
-        {/* Heading */}
-        <h1 className="text-3xl text-text-primary tracking-[-0.025em] mb-1.5">
-          Welcome back
-        </h1>
-        <p className="text-base text-text-secondary mb-8">
-          Sign in to your account
-        </p>
+          <ul className="px-entry-stages" aria-label="Procurement workflow">
+            <li><ClipboardText size={24} aria-hidden="true" /> Publish an RFQ</li>
+            <li><Gavel size={24} aria-hidden="true" /> Receive sealed bids</li>
+            <li><ChartBar size={24} aria-hidden="true" /> Compare offers</li>
+          </ul>
+        </section>
+        <section className="px-entry-panel" aria-labelledby="px-sign-in">
+          <h1 id="px-sign-in">Sign in</h1>
+          <p className="mb-8 text-text-secondary">Use the account for your procurement role.</p>
 
         {/* Form */}
         <form onSubmit={handleSubmit}>
@@ -127,7 +128,7 @@ export function LoginPage() {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-grey-400 hover:text-grey-600 transition-colors"
-                tabIndex={-1}
+                aria-pressed={showPassword}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? (
@@ -160,7 +161,8 @@ export function LoginPage() {
             Sign in
           </Button>
         </form>
+        </section>
       </div>
-    </div>
+    </main>
   )
 }

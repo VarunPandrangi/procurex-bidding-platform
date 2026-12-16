@@ -53,6 +53,8 @@ Run each command from its project directory.
 | `frontend` | `npm test` | Vitest component and route-guard tests |
 | `frontend` | `npm run test:e2e` | Browser workflows. Install Chromium with `npx playwright install chromium` and start the seeded API first. |
 
+The test runner uses [backend/.env.test.example](backend/.env.test.example) as its local defaults. Copy it to an ignored `backend/.env.test` for a local override.
+
 Use [backend/.env.example](backend/.env.example) as the local configuration reference. The Compose test database listens on port 5433. Use deployment-specific credentials and signing secrets for other environments.
 
 ## Repository map
