@@ -12,6 +12,13 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    proxy: {
+      '/api': 'http://localhost:3000',
+      '/socket.io': {
+        target: 'http://localhost:3000',
+        ws: true,
+      },
+    },
   },
   build: {
     rollupOptions: {
@@ -28,6 +35,7 @@ export default defineConfig({
     },
   },
   test: {
+    include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}'],
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/setupTests.ts',

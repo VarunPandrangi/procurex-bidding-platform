@@ -401,13 +401,14 @@ describe('Buyer RFQ Integration Tests', () => {
 
   // ─── POST /api/buyer/rfqs/:id/publish ─────────────────────────────────
   describe('POST /api/buyer/rfqs/:id/publish', () => {
-    it('should transition DRAFT → PUBLISHED (200)', async () => {
+    it('should publish an RFQ with a scheduled opening (200)', async () => {
       const supplier1 = await createTestSupplier({ email: 's1@test.com' });
       const supplier2 = await createTestSupplier({ email: 's2@test.com' });
 
       const rfq = await createTestRfq({
         buyer_id: buyerUser.id,
         payment_terms: 'Net 30',
+        bid_open_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
       });
       await createTestRfqItem(rfq.id, { sl_no: 1, description: 'Item A' });
       await assignTestSupplier(rfq.id, supplier1.supplierId, supplier1.uniqueCode);

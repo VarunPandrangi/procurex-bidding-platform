@@ -135,7 +135,7 @@ describe('E2E-01: Full RFQ Lifecycle', () => {
       .set('Authorization', `Bearer ${buyerToken}`);
 
     expect(pubRes.status).toBe(200);
-    expect(pubRes.body.data.status).toBe('PUBLISHED');
+    expect(pubRes.body.data.status).toBe('ACTIVE');
   });
 
   it('Step 4: Suppliers 1-3 accept, supplier 4 declines, supplier 5 ignores', async () => {
