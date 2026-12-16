@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
-import { ArrowDownRight, ClipboardText, Gavel, ChartBar, Eye, EyeSlash, WarningCircle } from '@phosphor-icons/react'
+import { Navigate, useNavigate, useLocation } from 'react-router-dom'
+import { ArrowDownRight, ClipboardText, Gavel, ChartBar, Eye, EyeSlash, ShieldCheck, WarningCircle } from '@phosphor-icons/react'
 import { useAuthStore } from '../../store/authStore'
 import { loginApi } from '../../api/auth.api'
 import { Button } from '../../components/ui/Button'
@@ -11,6 +11,7 @@ export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const login = useAuthStore((s) => s.login)
+  const user = useAuthStore((s) => s.user)
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -18,7 +19,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
 
-  const from = (location.state as { from?: { pathname: string } })?.from?.pathname
+  const from = (location.state as { from?: { pathname: string; search?: string; hash?: string } })?.from
 
   const getRoleHome = (role: string) => {
     switch (role) {
@@ -28,14 +29,23 @@ export function LoginPage() {
       default: return '/login'
     }
   }
+  const destinationFor = (role: string) => {
+    const home = getRoleHome(role)
+    const path = from?.pathname
+    if (path && (path === home || path.startsWith(home + '/') || (role === 'SUPPLIER' && path.startsWith('/access/')))) {
+      return path + (from?.search ?? '') + (from?.hash ?? '')
+    }
+    return home
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isLoading) return
     setError(null)
     setIsLoading(true)
 
     try {
-      const { accessToken, user: authUser } = await loginApi({ email, password })
+      const { accessToken, user: authUser } = await loginApi({ email: email.trim().toLowerCase(), password })
 
       login(
         {
@@ -49,8 +59,7 @@ export function LoginPage() {
         accessToken
       )
 
-      const destination = from || getRoleHome(authUser.role)
-      navigate(destination, { replace: true })
+      navigate(destinationFor(authUser.role), { replace: true })
     } catch (err: unknown) {
       const axiosError = err as { response?: { status: number; data?: { message?: string } } }
 
@@ -65,6 +74,8 @@ export function LoginPage() {
       setIsLoading(false)
     }
   }
+
+  if (user) return <Navigate to={destinationFor(user.role)} replace />
 
   return (
     <main className="px-entry">
@@ -87,7 +98,9 @@ export function LoginPage() {
         </section>
         <section className="px-entry-panel" aria-labelledby="px-sign-in">
           <h1 id="px-sign-in">Sign in</h1>
-          <p className="mb-8 text-text-secondary">Use the account for your procurement role.</p>
+          <p className="mb-8 text-text-secondary">{from?.pathname.startsWith('/access/')
+            ? 'Use the supplier account that received this invitation.'
+            : 'Access your buyer, supplier, or administrator workspace.'}</p>
 
         {/* Form */}
         <form onSubmit={handleSubmit}>
@@ -99,7 +112,9 @@ export function LoginPage() {
             <input
               id="login-email"
               type="email"
-              autoComplete="email"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -161,6 +176,10 @@ export function LoginPage() {
             Sign in
           </Button>
         </form>
+        <div className="mt-6 flex gap-2 border-t border-grey-200 pt-4 text-xs leading-relaxed text-text-secondary">
+          <ShieldCheck size={18} className="shrink-0 text-blue" aria-hidden="true" />
+          <p>Need workspace access? Contact your organization’s ProcureX administrator.</p>
+        </div>
         </section>
       </div>
     </main>

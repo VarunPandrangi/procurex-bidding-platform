@@ -4,15 +4,25 @@ ProcureX is a web app for running competitive procurement. A buyer publishes a r
 
 ![ProcureX sign-in for the buyer and supplier workspaces](docs/screenshots/role-sign-in.jpg)
 
+[View a completed negotiation round](docs/screenshots/negotiation-award.png)
+
 ## What you can try
 
 | Role | Workflow |
 | --- | --- |
 | Buyer | Create an RFQ, invite suppliers, monitor ranking updates, simulate an award and export results |
-| Supplier | Accept an invitation, bid or revise an offer, and follow your own rank |
+| Supplier | Sign in with your invited account, open a single-use link, bid or revise an offer, and follow your own rank |
 | Admin | Manage accounts and review the audit trail |
 
-The backend enforces RFQ state transitions, bid revision rules and deadline extensions. Socket.IO publishes updates, PostgreSQL stores procurement records, and the audit log links events with SHA-256 hashes. The React frontend includes separate buyer, supplier and admin workspaces.
+The backend enforces RFQ state transitions, bid revision rules, deadline extensions, and award coverage. Socket.IO publishes updates, PostgreSQL stores procurement records, and the audit log links events with SHA-256 hashes. The React frontend includes separate buyer, supplier and admin workspaces.
+
+## Walk through a negotiation
+
+1. Sign in as the buyer, create an enquiry, and assign at least two suppliers. Save and reopen the draft to check that items and assignments persist.
+2. Publish the enquiry. In **Overview**, copy the invitation for each supplier. Each link can be redeemed once from its assigned supplier account.
+3. Sign in as an invited supplier in a separate browser profile, open the enquiry, accept the terms, and submit a bid. Repeat with a second supplier.
+4. Close the original enquiry as the buyer. Open **Negotiations** and invite at least two suppliers who accepted. Their follow-up offers appear separately from the original bids.
+5. Close the round, select an allocation, preview its cost, and record the final award. The parent enquiry's audit log records the decision.
 
 ## Run locally
 
@@ -51,7 +61,7 @@ Run each command from its project directory.
 | `backend` | `npm run test:integration` | API integration with PostgreSQL and Redis, using the test services from Compose |
 | `frontend` | `npm run build` | TypeScript and Vite build |
 | `frontend` | `npm test` | Vitest component and route-guard tests |
-| `frontend` | `npm run test:e2e` | Browser workflows. Install Chromium with `npx playwright install chromium` and start the seeded API first. |
+| `frontend` | `npm run test:e2e -- negotiation-workspace.spec.ts` | Seeded browser workflow for sign-in, invitation redemption, session restoration, bidding, and award. Install Chromium with `npx playwright install chromium` and start the seeded API first. |
 
 The test runner uses [backend/.env.test.example](backend/.env.test.example) as its local defaults. Copy it to an ignored `backend/.env.test` for a local override.
 

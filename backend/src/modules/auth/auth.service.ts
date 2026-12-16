@@ -9,6 +9,7 @@ import { AppError } from '../../middleware/error-handler';
 import { User } from '../../shared/types/interfaces';
 
 const REFRESH_TOKEN_PREFIX = 'refresh:';
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('unknown-account', Number(process.env.BCRYPT_ROUNDS || 12));
 
 function getRefreshExpirySeconds(): number {
   const days = parseInt(process.env.JWT_REFRESH_EXPIRY_DAYS || '7', 10);
@@ -25,19 +26,15 @@ export async function login(
 }> {
   const db = getDb();
 
-  const user = await db('users').where({ email: email.toLowerCase() }).first();
+  const user = await db('users').where({ email: email.trim().toLowerCase() }).first();
+  const validPassword = await bcrypt.compare(password, user?.password_hash ?? DUMMY_PASSWORD_HASH);
 
-  if (!user) {
+  if (!user || !validPassword) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
   }
 
   if (!user.is_active) {
     throw new AppError(401, 'ACCOUNT_DISABLED', 'Account has been deactivated');
-  }
-
-  const isValidPassword = await bcrypt.compare(password, user.password_hash);
-  if (!isValidPassword) {
-    throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
   }
 
   const accessToken = signAccessToken(user.id, user.role as UserRole);
@@ -79,15 +76,6 @@ export async function refresh(refreshTokenStr: string): Promise<{
   const redis = getRedis();
   const redisKey = `${REFRESH_TOKEN_PREFIX}${payload.userId}:${payload.jti}`;
 
-  // Check if the refresh token exists in Redis
-  const exists = await redis.get(redisKey);
-  if (!exists) {
-    throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh token has been revoked');
-  }
-
-  // Invalidate old refresh token
-  await redis.del(redisKey);
-
   // Check user still exists and is active
   const db = getDb();
   const user = await db('users').where({ id: payload.userId }).first();
@@ -100,9 +88,14 @@ export async function refresh(refreshTokenStr: string): Promise<{
   const accessToken = signAccessToken(user.id, user.role as UserRole);
   const { token: newRefreshToken, jti: newJti } = signRefreshToken(user.id);
 
-  // Store new refresh token
   const newRedisKey = `${REFRESH_TOKEN_PREFIX}${user.id}:${newJti}`;
-  await redis.set(newRedisKey, 'valid', 'EX', getRefreshExpirySeconds());
+  const rotated = await redis.eval(
+    "if redis.call('DEL', KEYS[1]) == 0 then return 0 end; redis.call('SET', KEYS[2], 'valid', 'EX', ARGV[1]); return 1",
+    2, redisKey, newRedisKey, getRefreshExpirySeconds(),
+  );
+  if (rotated !== 1) {
+    throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh token has been revoked');
+  }
 
   return {
     accessToken,
@@ -169,6 +162,21 @@ export async function getMe(userId: string): Promise<Record<string, unknown>> {
   }
 
   return userWithoutPassword;
+}
+
+export async function redeemSupplierInvitation(userId: string, token: string): Promise<string> {
+  const db = getDb();
+  const [assignment] = await db('rfq_suppliers')
+    .where('access_token', token)
+    .where('access_token_expires_at', '>', db.fn.now())
+    .whereIn('supplier_id', db('suppliers').where('user_id', userId).select('id'))
+    .whereIn('rfq_id', db('rfqs').whereIn('status', ['PUBLISHED', 'ACTIVE']).select('id'))
+    .update({ access_token: null, access_token_expires_at: null, updated_at: db.fn.now() })
+    .returning('rfq_id');
+  if (!assignment) {
+    throw new AppError(404, 'INVITATION_UNAVAILABLE', 'This invitation has expired, was already used, or belongs to another account');
+  }
+  return assignment.rfq_id;
 }
 
 export async function invalidateAllUserSessions(userId: string): Promise<void> {

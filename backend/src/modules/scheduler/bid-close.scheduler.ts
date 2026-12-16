@@ -3,6 +3,7 @@ import { getDb } from '../../config/database';
 import { RFQStatus, AuditEventType, ActorType } from '../../shared/types/enums';
 import { createAuditEntry } from '../audit/audit.service';
 import { logger } from '../../config/logger';
+import { closeExpiredNegotiations } from '../negotiation/negotiation.service';
 
 let schedulerTask: ScheduledTask | null = null;
 
@@ -112,6 +113,9 @@ export function initBidCloseScheduler(): void {
   schedulerTask = cron.schedule('*/30 * * * * *', () => {
     checkAndCloseExpiredRfqs().catch((err) =>
       logger.error('Bid close scheduler crashed', { error: err }),
+    );
+    closeExpiredNegotiations().catch((err) =>
+      logger.error('Negotiation close scheduler failed', { error: err }),
     );
   });
 

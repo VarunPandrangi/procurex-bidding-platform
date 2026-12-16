@@ -182,6 +182,7 @@ export async function calculateRankings(rfqId: string): Promise<RankingResult> {
   const bidData = await db('bids')
     .join('bid_items', 'bids.id', 'bid_items.bid_id')
     .where({ 'bids.rfq_id': rfqId, 'bids.is_latest': true })
+    .whereNull('bids.negotiation_id')
     .select(
       'bids.supplier_id',
       'bids.supplier_code',

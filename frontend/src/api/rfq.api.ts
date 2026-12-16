@@ -57,6 +57,9 @@ export interface RfqSupplier {
   company_name: string
   status: 'PENDING' | 'ACCEPTED' | 'DECLINED'
   credibility_class?: string
+  access_token?: string | null
+  access_token_expires_at?: string | null
+  accepted_at?: string | null
 }
 
 // ─── Ranking Types ──────────────────────────────────
@@ -204,7 +207,7 @@ export async function publishRfq(id: string): Promise<RfqDetail> {
 }
 
 export async function closeRfq(id: string): Promise<RfqDetail> {
-  const { data } = await api.post(`/api/buyer/rfqs/${id}/close`)
+  const { data } = await api.post(`/api/buyer/rfqs/${id}/close`, { confirm: true })
   return data.data
 }
 

@@ -4,6 +4,7 @@ import { useAuthStore } from '../store/authStore'
 
 interface UseWebSocketOptions {
   rfqId: string
+  negotiation?: boolean
   enabled?: boolean
   onRankingUpdate?: (data: unknown) => void
   onDeadlineExtended?: (data: { new_deadline: string; extension_minutes: number }) => void
@@ -11,7 +12,7 @@ interface UseWebSocketOptions {
   onReconnect?: () => void
 }
 
-export function useWebSocket({ rfqId, enabled = true, onRankingUpdate, onDeadlineExtended, onClosed, onReconnect }: UseWebSocketOptions) {
+export function useWebSocket({ rfqId, negotiation = false, enabled = true, onRankingUpdate, onDeadlineExtended, onClosed, onReconnect }: UseWebSocketOptions) {
   const [isConnected, setIsConnected] = useState(false)
   const [isReconnecting, setIsReconnecting] = useState(false)
   const socketRef = useRef<Socket | null>(null)
@@ -44,7 +45,8 @@ export function useWebSocket({ rfqId, enabled = true, onRankingUpdate, onDeadlin
     socket.on('connect', () => {
       setIsConnected(true)
       setIsReconnecting(false)
-      socket.emit('subscribe:rfq', { rfqId })
+      if (negotiation) socket.emit('subscribe:negotiation', { negotiationId: rfqId })
+      else socket.emit('subscribe:rfq', { rfqId })
       // Refetch state on reconnect to catch missed events
       if (hasConnectedOnce.current) {
         onReconnectRef.current?.()
@@ -64,11 +66,11 @@ export function useWebSocket({ rfqId, enabled = true, onRankingUpdate, onDeadlin
       onRankingUpdateRef.current?.(data)
     })
 
-    socket.on('rfq:deadline_extended', (data: { new_deadline: string; extension_minutes: number }) => {
+    socket.on(negotiation ? 'deadline:extended' : 'rfq:deadline_extended', (data: { new_deadline: string; extension_minutes: number }) => {
       onDeadlineExtendedRef.current?.(data)
     })
 
-    socket.on('rfq:closed', () => {
+    socket.on(negotiation ? 'negotiation:closed' : 'rfq:closed', () => {
       onClosedRef.current?.()
     })
 
@@ -79,7 +81,7 @@ export function useWebSocket({ rfqId, enabled = true, onRankingUpdate, onDeadlin
       setIsConnected(false)
       setIsReconnecting(false)
     }
-  }, [rfqId, enabled, token])
+  }, [rfqId, negotiation, enabled, token])
 
   return { isConnected, isReconnecting }
 }

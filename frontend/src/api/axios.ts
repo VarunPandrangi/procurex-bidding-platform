@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { useAuthStore } from '../store/authStore'
+import { refreshApi } from './auth.api'
 
 let isRefreshing = false
 let failedQueue: Array<{
@@ -27,7 +28,7 @@ const api = axios.create({
 // Request interceptor: attach Bearer token
 api.interceptors.request.use((config) => {
   const token = useAuthStore.getState().accessToken
-  if (token) {
+  if (token && !config.headers.has('Authorization')) {
     config.headers.Authorization = `Bearer ${token}`
   }
   return config
@@ -73,15 +74,14 @@ api.interceptors.response.use(
       isRefreshing = true
 
       try {
-        const { data } = await api.post('/api/auth/refresh')
-        const newToken = data.data.accessToken
+        const newToken = await refreshApi()
         useAuthStore.getState().setAccessToken(newToken)
         processQueue(null, newToken)
         originalRequest.headers.Authorization = `Bearer ${newToken}`
         return api(originalRequest)
       } catch (refreshError) {
         processQueue(refreshError, null)
-        useAuthStore.getState().logout()
+        useAuthStore.getState().clearSession()
         window.location.href = '/login'
         return Promise.reject(refreshError)
       } finally {

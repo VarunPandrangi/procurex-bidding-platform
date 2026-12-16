@@ -81,14 +81,14 @@ export const Select = React.forwardRef<HTMLDivElement, SelectProps>(
     return (
       <div className="flex flex-col w-full relative" ref={containerRef}>
         {label && (
-          <label className="text-sm font-medium text-text-primary mb-1.5">
+          <span id={`${selectId}-label`} className="text-sm font-medium text-text-primary mb-1.5">
             {label}
             {required && (
               <span className="text-red ml-1" aria-hidden="true">
                 *
               </span>
             )}
-          </label>
+          </span>
         )}
         <div
           ref={ref}
@@ -101,6 +101,8 @@ export const Select = React.forwardRef<HTMLDivElement, SelectProps>(
           onClick={() => !disabled && setIsOpen(!isOpen)}
           tabIndex={disabled ? -1 : 0}
           role="combobox"
+          aria-labelledby={label ? `${selectId}-label` : undefined}
+          aria-controls={isOpen ? `${selectId}-options` : undefined}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault()
@@ -145,6 +147,7 @@ export const Select = React.forwardRef<HTMLDivElement, SelectProps>(
             <ul
               className="max-h-[280px] overflow-y-auto py-1"
               role="listbox"
+              id={`${selectId}-options`}
             >
               {filteredOptions.length === 0 ? (
                 <li className="px-3 py-2 text-sm text-text-secondary text-center">

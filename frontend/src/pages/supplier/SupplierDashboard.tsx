@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { getSupplierNegotiations } from '../../api/negotiation.api'
 import {
   ArrowRight,
   Clock,
@@ -173,6 +174,7 @@ function CardSkeleton() {
 
 // ─── Page ────────────────────────────────────────────
 export function SupplierDashboard() {
+  const rounds = useQuery({ queryKey: ['supplier-negotiations'], queryFn: getSupplierNegotiations, refetchInterval: 30_000 })
   const { data: rfqs, isLoading, error } = useQuery({
     queryKey: ['supplier-rfqs'],
     queryFn: getSupplierRfqs,
@@ -183,6 +185,20 @@ export function SupplierDashboard() {
       <h1 className="text-xl font-bold text-text-primary tracking-tight mb-6">
         My Enquiries
       </h1>
+
+      {rounds.isError && <p role="alert" className="mb-4 text-sm text-red">Unable to load negotiation rounds.</p>}
+      {!!rounds.data?.length && (
+        <section className="mb-6 rounded-lg border border-grey-200 bg-white p-4" aria-labelledby="supplier-rounds">
+          <h2 id="supplier-rounds" className="mb-2 font-semibold">Negotiation rounds</h2>
+          {rounds.data.map((round) => (
+            <Link key={round.id} to={`/supplier/negotiations/${round.id}`}
+              className="flex flex-wrap items-center justify-between gap-2 border-t border-grey-100 py-3 text-sm text-blue">
+              <span>{round.title} · {round.rfq_number}</span>
+              <Badge variant={round.status}>{round.status === 'DRAFT' ? 'Scheduled' : round.status}</Badge>
+            </Link>
+          ))}
+        </section>
+      )}
 
       {/* Loading */}
       {isLoading && (
