@@ -6,6 +6,7 @@ import { loginApi } from '../../api/auth.api'
 import { Button } from '../../components/ui/Button'
 import './login.css'
 import { BrandMark } from '../../components/layout/Sidebar'
+import { StudioScene } from './StudioScene'
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -85,7 +86,18 @@ export function LoginPage() {
       </header>
       <div className="px-entry-grid">
         <section className="px-entry-overview" aria-labelledby="px-overview">
-          <ArrowDownRight size={32} aria-hidden="true" />
+          <StudioScene className="px-dossier">
+            <div className="px-dossier-rig">
+              <div className="px-dossier-sheet px-dossier-sheet-back" />
+              <div className="px-dossier-sheet px-dossier-sheet-mid" />
+              <div className="px-dossier-sheet px-dossier-sheet-face">
+                <ArrowDownRight size={30} />
+                <span />
+                <span />
+                <span />
+              </div>
+            </div>
+          </StudioScene>
           <div>
             <h2 id="px-overview">From quotation<br />to <em>award.</em></h2>
             <p>Run competitive enquiries and compare supplier offers in one workspace.</p>

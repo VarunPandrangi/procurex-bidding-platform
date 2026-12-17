@@ -26,9 +26,9 @@ const ZONE_CONFIG: Record<RankColor, {
   icon: typeof Trophy; primary: string; secondary: string
 }> = {
   GREEN: {
-    bg: 'bg-[#1A9E3F]',
+    bg: 'bg-[#604493]',
     text: 'text-white',
-    borderAccent: 'border-[#1A9E3F]/20',
+    borderAccent: 'border-[#604493]/20',
     icon: Trophy,
     primary: 'You are the most competitive',
     secondary: 'L1 · Best price across all items',
