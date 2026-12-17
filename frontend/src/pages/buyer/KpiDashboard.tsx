@@ -1,274 +1,143 @@
-import { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import {
-  Clock,
-  TrendDown,
-  UsersThree,
-  ChartLine,
-  ChartBar,
-} from '@phosphor-icons/react'
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
-import { getBuyerKpis, getBuyerRfqs } from '../../api/rfq.api'
-import { Skeleton } from '../../components/ui/Skeleton'
-import { formatNumber, formatDateTime } from '../../utils/format'
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import { getBuyerKpis } from '../../api/rfq.api'
 
-function getDefaultDates() {
-  const end = new Date()
-  const start = new Date()
-  start.setDate(start.getDate() - 90)
-  return {
-    from: start.toISOString().slice(0, 10),
-    to: end.toISOString().slice(0, 10),
-  }
+const dateOnly = (date: Date) => date.toISOString().slice(0, 10)
+function range(days: number) {
+  const now = new Date()
+  return { from: dateOnly(new Date(now.getTime() - (days - 1) * 86400000)), to: dateOnly(now) }
 }
-
-function KpiCard({ label, value, unit, subtitle, icon: Icon, isLoading }: {
-  label: string
-  value: string | number | null
-  unit?: string
-  subtitle?: string
-  icon: React.ElementType
-  isLoading: boolean
-}) {
-  return (
-    <div className="bg-white rounded-lg border border-grey-200 shadow-card p-6">
-      <div className="flex items-start justify-between mb-3">
-        <span className="text-sm font-medium text-text-secondary">{label}</span>
-        <Icon size={20} className="text-text-secondary" aria-hidden="true" />
-      </div>
-      {isLoading ? (
-        <Skeleton width={80} height={36} borderRadius={6} />
-      ) : (
-        <>
-          <div className="font-mono text-2xl font-bold text-text-primary tracking-tight">
-            {value != null ? value : '--'}
-            {value != null && unit && <span className="text-sm font-normal text-text-secondary ml-1">{unit}</span>}
-          </div>
-          {subtitle && <p className="text-xs text-text-secondary mt-1">{subtitle}</p>}
-        </>
-      )}
-    </div>
-  )
-}
+const display = (value: number | null | undefined, unit = '') =>
+  value == null ? '—' : `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })}${unit}`
+const pageSize = 12
 
 export function KpiDashboard() {
-  const navigate = useNavigate()
-  const defaults = getDefaultDates()
-  const [from, setFrom] = useState(defaults.from)
-  const [to, setTo] = useState(defaults.to)
-  const [appliedParams, setAppliedParams] = useState<{ from?: string; to?: string }>({
-    from: defaults.from,
-    to: defaults.to,
+  const [dates, setDates] = useState(() => range(90))
+  const [applied, setApplied] = useState(dates)
+  const [page, setPage] = useState(0)
+  const [metric, setMetric] = useState<'volume' | 'cycle'>('volume')
+  const query = useQuery({
+    queryKey: ['buyer-kpis', applied],
+    queryFn: () => getBuyerKpis({ from: applied.from || undefined, to: applied.to || undefined }),
   })
-
-  const { data: kpis, isLoading } = useQuery({
-    queryKey: ['buyer-kpis', appliedParams.from, appliedParams.to],
-    queryFn: () => getBuyerKpis(appliedParams),
-  })
-
-  const { data: rfqs } = useQuery({
-    queryKey: ['buyer-rfqs'],
-    queryFn: () => getBuyerRfqs(),
-  })
-
-  function applyDates() {
-    setAppliedParams({ from: from || undefined, to: to || undefined })
+  const kpis = query.data
+  const rows = kpis?.enquiries ?? []
+  const invalid = Boolean(dates.from && dates.to && dates.from > dates.to)
+  const weeks = new Map<string, { count: number; hours: number }>()
+  for (const row of rows) {
+    if (metric === 'volume' && row.status === 'DRAFT') continue
+    if (metric === 'cycle' && row.cycle_time_hours == null) continue
+    const date = new Date(metric === 'cycle' ? row.awarded_at! : row.created_at)
+    date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7)
+    const week = dateOnly(date)
+    const totals = weeks.get(week) ?? { count: 0, hours: 0 }
+    weeks.set(week, { count: totals.count + 1, hours: totals.hours + (row.cycle_time_hours ?? 0) })
   }
-
-  function setPreset(days: number) {
-    const end = new Date()
-    const start = new Date()
-    start.setDate(start.getDate() - days)
-    const f = start.toISOString().slice(0, 10)
-    const t = end.toISOString().slice(0, 10)
-    setFrom(f)
-    setTo(t)
-    setAppliedParams({ from: f, to: t })
+  const trend = [...weeks].sort(([a], [b]) => a.localeCompare(b)).map(([week, total]) => ({
+    week, value: metric === 'volume' ? total.count : Number((total.hours / total.count).toFixed(1)),
+  }))
+  const cards = [
+    ['Published enquiries', display(kpis?.rfq_count), 'Includes active, closed and awarded enquiries'],
+    ['Supplier acceptance', display(kpis?.participation_ratio_pct, '%'), kpis ? `${kpis.accepted} accepted of ${kpis.invited} invitations` : 'Across published enquiries'],
+    ['Award cycle time', display(kpis?.cycle_time_hours, ' h'), 'Average time from publication to award'],
+    ['Savings at award', display(kpis?.savings_pct, '%'), 'Average against recorded reference prices'],
+    ['Price spread', display(kpis?.price_convergence_cv, '%'), 'Average variation across comparable closed RFQs'],
+  ]
+  function apply(next: typeof dates) {
+    setApplied(next)
+    setPage(0)
   }
-
-  const trendData = useMemo(() => {
-    if (!rfqs || rfqs.length === 0) return []
-    const sorted = [...rfqs].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
-    return sorted.slice(-12).map((r) => ({
-      name: new Date(r.created_at).toLocaleDateString('en-GB', { month: 'short', day: 'numeric' }),
-      rfq_number: r.rfq_number,
-      value: kpis?.cycle_time_hours ?? null,
-    }))
-  }, [rfqs, kpis])
 
   return (
-    <div>
-      <h1 className="text-xl font-bold text-text-primary tracking-tight mb-6">Procurement Analytics</h1>
-
-      <div className="bg-white rounded-lg border border-grey-200 shadow-card p-4 mb-6">
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">From</label>
-            <input
-              type="date"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-              className="h-9 px-3 rounded-DEFAULT border border-grey-200 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-blue/20 focus:border-blue"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">To</label>
-            <input
-              type="date"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-              className="h-9 px-3 rounded-DEFAULT border border-grey-200 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-blue/20 focus:border-blue"
-            />
-          </div>
-          <button
-            onClick={applyDates}
-            className="h-9 px-4 rounded-DEFAULT bg-blue text-white text-sm font-medium hover:bg-blue-hover transition-colors"
-          >
-            Apply
-          </button>
-          <div className="flex gap-2 ml-auto">
-            {[
-              { label: '30d', days: 30 },
-              { label: '90d', days: 90 },
-              { label: 'Year', days: 365 },
-            ].map((preset) => (
-              <button
-                key={preset.label}
-                onClick={() => setPreset(preset.days)}
-                className="h-9 px-3 rounded-DEFAULT border border-grey-200 text-sm text-text-secondary hover:bg-bg-subtle transition-colors"
-              >
-                {preset.label}
-              </button>
+    <div className="space-y-6 min-w-0">
+      <header>
+        <h1 className="text-3xl font-bold tracking-tight text-text-primary">Procurement analytics</h1>
+        <p className="mt-1 text-sm text-text-secondary">Track enquiry throughput, supplier response, and award outcomes. Dates filter enquiry creation in UTC.</p>
+      </header>
+      <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); if (!invalid) apply(dates) }}>
+        {(['from', 'to'] as const).map(key => (
+          <label key={key} className="grid gap-1 text-sm text-text-secondary">
+            {key === 'from' ? 'From' : 'Through'}
+            <input type="date" value={dates[key]} onChange={event => setDates({ ...dates, [key]: event.target.value })}
+              className="rounded border border-grey-200 bg-white px-3 py-2 text-text-primary" />
+          </label>
+        ))}
+        <button disabled={invalid} className="rounded bg-blue px-4 py-2 text-sm text-white disabled:opacity-50">Apply dates</button>
+        {[30, 90, 365].map(days => (
+          <button key={days} type="button" onClick={() => { const next = range(days); setDates(next); apply(next) }}
+            className="rounded border border-grey-200 px-3 py-2 text-sm">Last {days} days</button>
+        ))}
+      </form>
+      {invalid && <p role="alert">Start date must be on or before the end date.</p>}
+      {query.isPending ? <p role="status">Loading procurement analytics…</p> : query.isError ? (
+        <div role="alert">Analytics could not load. <button className="text-blue underline" onClick={() => void query.refetch()}>Try again</button></div>
+      ) : (
+        <>
+          <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            {cards.map(([label, value, detail]) => (
+              <div key={label} className="border-t-2 border-blue bg-white p-4">
+                <dt className="text-sm font-semibold text-text-secondary">{label}</dt>
+                <dd className="my-2 text-2xl font-bold tabular-nums">{value}</dd>
+                <dd className="text-xs text-text-secondary">{detail}</dd>
+              </div>
             ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <KpiCard
-          label="Cycle Time"
-          value={kpis?.cycle_time_hours != null ? formatNumber(kpis.cycle_time_hours, 1) : null}
-          unit="hrs"
-          subtitle="average"
-          icon={Clock}
-          isLoading={isLoading}
-        />
-        <KpiCard
-          label="Savings"
-          value={kpis?.savings_pct != null ? formatNumber(kpis.savings_pct, 1) : null}
-          unit="%"
-          subtitle="vs reference prices"
-          icon={TrendDown}
-          isLoading={isLoading}
-        />
-        <KpiCard
-          label="Participation"
-          value={kpis?.participation_ratio_pct != null ? formatNumber(kpis.participation_ratio_pct, 1) : null}
-          unit="%"
-          subtitle="of invited suppliers accepted"
-          icon={UsersThree}
-          isLoading={isLoading}
-        />
-        <KpiCard
-          label="Price Convergence"
-          value={kpis?.price_convergence_cv != null ? formatNumber(kpis.price_convergence_cv, 2) : null}
-          unit="CV"
-          subtitle="lower = more competitive"
-          icon={ChartLine}
-          isLoading={isLoading}
-        />
-      </div>
-
-      <div className="bg-white rounded-lg border border-grey-200 shadow-card p-6 mb-6">
-        <h2 className="text-base font-semibold text-text-primary mb-4">Cycle Time Trend</h2>
-        {trendData.length > 0 ? (
-          <ResponsiveContainer width="100%" height={280}>
-            <LineChart data={trendData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F5F5F7" vertical={false} />
-              <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#6E6E73' }} />
-              <YAxis tick={{ fontSize: 12, fill: '#6E6E73' }} />
-              <Tooltip
-                contentStyle={{
-                  borderRadius: 8,
-                  border: '1px solid #E5E5EA',
-                  boxShadow: '0 4px 12px rgb(0 0 0 / 0.08)',
-                  fontSize: 12,
-                }}
-              />
-              <Line
-                type="monotone"
-                dataKey="value"
-                stroke="#0071E3"
-                strokeWidth={2}
-                dot={{ r: 3, fill: '#0071E3' }}
-                activeDot={{ r: 5 }}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        ) : (
-          <div className="py-12 text-center">
-            <ChartBar size={40} weight="duotone" className="mx-auto text-grey-300 mb-3" />
-            <p className="text-sm text-text-secondary">No data available for the selected period.</p>
-          </div>
-        )}
-      </div>
-
-      {/* Per-RFQ Table */}
-      <div className="bg-white rounded-lg border border-grey-200 shadow-card overflow-hidden">
-        <div className="px-6 py-4 border-b border-grey-200">
-          <h2 className="text-base font-semibold text-text-primary">
-            Enquiry Breakdown
-            {kpis && <span className="text-sm font-normal text-text-secondary ml-2">({kpis.rfq_count} enquiries)</span>}
-          </h2>
-        </div>
-        {rfqs && rfqs.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-bg-subtle border-b border-grey-200">
-                  <th className="px-5 py-2.5 text-xs font-semibold text-text-secondary uppercase tracking-wider">RFQ Number</th>
-                  <th className="px-5 py-2.5 text-xs font-semibold text-text-secondary uppercase tracking-wider">Date</th>
-                  <th className="px-5 py-2.5 text-xs font-semibold text-text-secondary uppercase tracking-wider text-right">Cycle Time</th>
-                  <th className="px-5 py-2.5 text-xs font-semibold text-text-secondary uppercase tracking-wider text-right">Savings %</th>
-                  <th className="px-5 py-2.5 text-xs font-semibold text-text-secondary uppercase tracking-wider text-right">Participation</th>
-                  <th className="px-5 py-2.5 text-xs font-semibold text-text-secondary uppercase tracking-wider text-right">CV</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...rfqs]
-                  .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-                  .map((rfq) => (
-                    <tr
-                      key={rfq.id}
-                      onClick={() => navigate(`/buyer/rfqs/${rfq.id}`)}
-                      className="border-b border-grey-100 last:border-0 hover:bg-bg-subtle transition-colors cursor-pointer"
-                    >
-                      <td className="px-5 py-3 font-mono text-sm text-blue hover:text-blue-hover">{rfq.rfq_number}</td>
-                      <td className="px-5 py-3 text-sm text-text-secondary">{formatDateTime(rfq.created_at)}</td>
-                      <td className="px-5 py-3 text-sm text-right font-mono text-text-primary">
-                        {kpis?.cycle_time_hours != null ? `${formatNumber(kpis.cycle_time_hours, 1)}h` : '--'}
-                      </td>
-                      <td className="px-5 py-3 text-sm text-right font-mono text-text-primary">
-                        {kpis?.savings_pct != null ? `${formatNumber(kpis.savings_pct, 1)}%` : '--'}
-                      </td>
-                      <td className="px-5 py-3 text-sm text-right font-mono text-text-primary">
-                        {kpis?.participation_ratio_pct != null ? `${formatNumber(kpis.participation_ratio_pct, 1)}%` : '--'}
-                      </td>
-                      <td className="px-5 py-3 text-sm text-right font-mono text-text-primary">
-                        {kpis?.price_convergence_cv != null ? formatNumber(kpis.price_convergence_cv, 2) : '--'}
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="px-6 py-12 text-center text-sm text-text-secondary">
-            No enquiries found for the selected date range.
-          </div>
-        )}
-      </div>
+          </dl>
+          <section className="min-w-0 rounded-lg border border-grey-200 bg-white p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-semibold">Weekly activity</h2>
+              <label className="text-sm">Metric <select value={metric} onChange={event => setMetric(event.target.value === 'cycle' ? 'cycle' : 'volume')}
+                className="ml-2 rounded border border-grey-200 px-2 py-1">
+                <option value="volume">Enquiries by creation week</option><option value="cycle">Cycle time by award week</option>
+              </select></label>
+            </div>
+            {trend.length ? (
+              <ResponsiveContainer width="100%" height={260}>
+                <BarChart data={trend}>
+                  <CartesianGrid vertical={false} stroke="#e8edf2" />
+                  <XAxis dataKey="week" tickFormatter={value => value.slice(5)} tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={metric === 'cycle'} tick={{ fontSize: 11 }} />
+                  <Tooltip labelFormatter={week => `Week of ${week}`} />
+                  <Bar dataKey="value" name={metric === 'volume' ? 'Enquiries' : 'Average hours'} fill="#23619a" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : <p className="py-8 text-sm text-text-secondary">{metric === 'cycle' ? 'Cycle time needs a recorded publication and award.' : 'No published enquiries were created in this period.'}</p>}
+          </section>
+          <section className="rounded-lg border border-grey-200 bg-white">
+            <h2 className="px-5 py-4 font-semibold">Enquiry breakdown <span className="font-normal text-text-secondary">({rows.length} including drafts)</span></h2>
+            {rows.length ? <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-bg-subtle"><tr>
+                    {['Enquiry', 'Status', 'Accepted / invited', 'Offers', 'Cycle time', 'Savings', 'Price spread'].map(label =>
+                      <th key={label} scope="col" className="whitespace-nowrap px-4 py-3">{label}</th>)}
+                  </tr></thead>
+                  <tbody>
+                    {rows.slice(page * pageSize, (page + 1) * pageSize).map(row => (
+                      <tr key={row.id} className="border-t border-grey-200">
+                        <td className="px-4 py-3"><Link className="text-blue underline" to={`/buyer/rfqs/${row.id}`}>{row.rfq_number}</Link>
+                          <div>{row.title}</div><time className="text-xs text-text-secondary" dateTime={row.created_at}>{row.created_at.slice(0, 10)}</time></td>
+                        <td className="px-4 py-3">{row.status}</td>
+                        <td className="px-4 py-3">{row.status === 'DRAFT' ? '—' : `${row.accepted} / ${row.invited}`}</td>
+                        <td className="px-4 py-3">{row.offers}</td>
+                        <td className="px-4 py-3">{display(row.cycle_time_hours, ' h')}</td>
+                        <td className="px-4 py-3">{display(row.savings_pct, '%')}</td>
+                        <td className="px-4 py-3">{display(row.price_convergence_cv, '%')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex items-center justify-end gap-4 p-4 text-sm">
+                <button disabled={page === 0} onClick={() => setPage(page - 1)} className="text-blue disabled:opacity-40">Previous</button>
+                <span>{page + 1} / {Math.ceil(rows.length / pageSize)}</span>
+                <button disabled={(page + 1) * pageSize >= rows.length} onClick={() => setPage(page + 1)} className="text-blue disabled:opacity-40">Next</button>
+              </div>
+            </> : <p className="px-5 pb-5 text-sm text-text-secondary">No enquiries match these dates.</p>}
+          </section>
+        </>
+      )}
     </div>
   )
 }

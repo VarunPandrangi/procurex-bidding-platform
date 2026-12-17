@@ -12,6 +12,7 @@ import {
   createTestSupplier,
   assignTestSupplier,
   createTestBid,
+  getTestDb,
   getAccessToken,
   app,
 } from '../helpers/setup';
@@ -81,6 +82,9 @@ describe('KPI Endpoints', () => {
       // 2 accepted / 3 assigned = 66.67
       expect(res.body.data.participation_ratio_pct).toBeCloseTo(66.67, 1);
       expect(res.body.data.rfq_count).toBe(1);
+      expect(res.body.data.enquiries).toEqual([
+        expect.objectContaining({ id: rfq.id, invited: 3, accepted: 2, offers: 0, cycle_time_hours: null }),
+      ]);
     });
 
     it('should return buyer isolation — buyer A cannot see buyer B data', async () => {
@@ -100,6 +104,21 @@ describe('KPI Endpoints', () => {
       expect(res.status).toBe(200);
       expect(res.body.data.rfq_count).toBe(0);
       expect(res.body.data.participation_ratio_pct).toBeNull();
+      expect(res.body.data.enquiries).toEqual([]);
+    });
+
+    it('includes the entire end date and rejects a reversed range', async () => {
+      const rfq = await createTestRfq({ buyer_id: buyerA.id, status: 'ACTIVE' });
+      const today = new Date().toISOString().slice(0, 10);
+      const res = await request.get('/api/buyer/kpis')
+        .query({ from: today, to: today })
+        .set('Authorization', `Bearer ${buyerAToken}`);
+      expect(res.status).toBe(200);
+      expect(res.body.data.enquiries.map((row: { id: string }) => row.id)).toContain(rfq.id);
+      const reversed = await request.get('/api/buyer/kpis')
+        .query({ from: '2026-12-31', to: '2026-01-01' })
+        .set('Authorization', `Bearer ${buyerAToken}`);
+      expect(reversed.status).toBe(422);
     });
 
     it('should calculate price convergence CV for closed RFQ', async () => {
@@ -136,6 +155,29 @@ describe('KPI Endpoints', () => {
       // prices = [1000, 1200], mean=1100, std=100, cv = 100/1100*100 ≈ 9.09
       expect(res.body.data.price_convergence_cv).not.toBeNull();
       expect(res.body.data.price_convergence_cv).toBeGreaterThan(0);
+    });
+
+    it('reports award cycle and savings for the awarded enquiry only', async () => {
+      const supplier = await createTestSupplier();
+      const award = await createTestRfq({ buyer_id: buyerA.id, status: 'AWARDED' });
+      const draft = await createTestRfq({ buyer_id: buyerA.id, status: 'DRAFT' });
+      const item = await createTestRfqItem(award.id, { sl_no: 1, quantity: 10 });
+      await getTestDb()('rfq_items').where({ id: item.id }).update({ last_price: 100 });
+      await createTestBid({ rfq_id: award.id, supplier_id: supplier.supplierId, supplier_code: supplier.uniqueCode,
+        items: [{ rfq_item_id: item.id, unit_price: 80, quantity: 10 }] });
+      await getTestDb()('audit_log').insert([
+        { rfq_id: award.id, actor_type: 'BUYER', actor_id: buyerA.id, event_type: 'RFQ_PUBLISHED',
+          event_data: {}, event_hash: 'fixture-publish', created_at: new Date('2026-01-01T09:00:00Z') },
+        { rfq_id: award.id, actor_type: 'BUYER', actor_id: buyerA.id, event_type: 'AWARD_FINALIZED',
+          event_data: { allocations: [{ supplier_id: supplier.supplierId }] },
+          event_hash: 'fixture-award', created_at: new Date('2026-01-02T09:00:00Z') },
+      ]);
+      const res = await request.get('/api/buyer/kpis').set('Authorization', `Bearer ${buyerAToken}`);
+      expect(res.status).toBe(200);
+      expect(res.body.data.enquiries).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: award.id, cycle_time_hours: 24, savings_pct: 20 }),
+        expect.objectContaining({ id: draft.id, cycle_time_hours: null, savings_pct: null }),
+      ]));
     });
 
     it('should respect date range filters', async () => {

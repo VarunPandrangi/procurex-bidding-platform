@@ -8,6 +8,7 @@ import {
   rfqCount,
 } from './kpi.service';
 import { sendSuccess } from '../../shared/utils/response';
+import { getBuyerAnalytics } from './buyer-analytics';
 
 /**
  * @swagger
@@ -61,23 +62,9 @@ export async function getBuyerKpisHandler(
     const from = req.query.from ? new Date(req.query.from as string) : undefined;
     const to = req.query.to ? new Date(req.query.to as string) : undefined;
 
-    const filters = { buyerId, from, to };
-
-    const [cycleTime, savings, participation, convergence, count] = await Promise.all([
-      rfqCycleTimeHours(filters),
-      savingsVsLastPrice(filters),
-      participationRatio(filters),
-      priceConvergenceCV(filters),
-      rfqCount(filters),
-    ]);
-
-    sendSuccess(res, {
-      cycle_time_hours: cycleTime.value,
-      savings_pct: savings,
-      participation_ratio_pct: participation,
-      price_convergence_cv: convergence,
-      rfq_count: count,
-    });
+    // The analytics query uses an exclusive boundary. Date-only filters include the whole UTC day.
+    if (to) to.setTime(to.getTime() + ((req.query.to as string).length === 10 ? 86400000 : 1));
+    sendSuccess(res, await getBuyerAnalytics(buyerId, from, to));
   } catch (err) {
     next(err);
   }
