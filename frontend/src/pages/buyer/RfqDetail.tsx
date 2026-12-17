@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Tabs } from '@base-ui/react/tabs'
 import {
   PencilSimple,
   PaperPlaneTilt,
@@ -28,12 +29,12 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { useToast } from '../../store/toastStore'
 import { formatDateTime } from '../../utils/format'
-import { cn } from '../../utils/cn'
 import { OverviewTab } from './detail/OverviewTab'
 import { LiveRankingsTab } from './detail/LiveRankingsTab'
 import { ComplianceFlagsTab } from './detail/ComplianceFlagsTab'
 import { AuditLogTab } from './detail/AuditLogTab'
 import { NegotiationRounds } from './detail/NegotiationRounds'
+import './rfq-workspace.css'
 
 type Tab = 'overview' | 'rankings' | 'flags' | 'audit' | 'negotiations'
 
@@ -50,7 +51,6 @@ export function RfqDetail() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const [activeTab, setActiveTab] = useState<Tab>('overview')
   const [confirmAction, setConfirmAction] = useState<'publish' | 'close' | null>(null)
 
   const { data: rfq, isLoading } = useQuery({
@@ -123,16 +123,16 @@ export function RfqDetail() {
   }
 
   return (
-    <div>
-      {/* Header Card */}
-      <div className="bg-white rounded-lg border border-grey-200 shadow-card p-6 mb-6">
-        <div className="flex items-start justify-between mb-4">
+    <section className="rfq-workspace" aria-labelledby="rfq-title">
+      <header className="rfq-heading">
+        <Link to="/buyer/rfqs" className="rfq-back">← Enquiries</Link>
+        <div className="rfq-heading-line">
           <div>
-            <div className="flex items-center gap-3 mb-2">
+            <div className="rfq-meta">
               <span className="font-mono text-sm text-text-secondary">{rfq.rfq_number}</span>
               <Badge variant={rfq.status} />
             </div>
-            <h1 className="text-2xl font-bold text-text-primary tracking-tight">{rfq.title}</h1>
+            <h1 id="rfq-title">{rfq.title}</h1>
           </div>
           <div className="flex items-center gap-2">
             {rfq.status === 'ACTIVE' && rfq.bid_close_at && (
@@ -149,7 +149,7 @@ export function RfqDetail() {
           </div>
         </div>
 
-        <StatusTimeline currentStatus={rfq.status} variant="full" />
+        <div className="rfq-timeline"><StatusTimeline currentStatus={rfq.status} variant="full" /></div>
 
         {rfq.commercial_locked_at && (
           <div className="mt-4 flex items-center gap-2 px-4 py-3 bg-yellow-light border-l-4 border-l-yellow rounded-DEFAULT text-sm">
@@ -159,45 +159,29 @@ export function RfqDetail() {
             </span>
           </div>
         )}
-      </div>
+      </header>
 
-      {/* Tab Bar */}
-      <div className="bg-white rounded-lg border border-grey-200 shadow-card mb-6">
-        <div className="flex flex-wrap border-b border-grey-200 sticky top-0 z-10 bg-white rounded-t-lg">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                'px-5 py-3 text-sm font-medium transition-colors relative',
-                activeTab === tab.id
-                  ? 'text-blue'
-                  : 'text-text-secondary hover:text-text-primary',
-              )}
-            >
-              {tab.label}
-              {tab.id === 'flags' && activeFlagCount > 0 && (
-                <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-yellow-light text-yellow">
-                  {activeFlagCount}
-                </span>
-              )}
-              {activeTab === tab.id && (
-                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue" />
-              )}
-            </button>
-          ))}
+      <Tabs.Root key={rfq.id} defaultValue="overview" className="rfq-tabs">
+        <div className="rfq-tabs-scroll">
+          <Tabs.List className="rfq-tab-list" aria-label="Enquiry sections">
+            {TABS.map((tab) => (
+              <Tabs.Tab key={tab.id} value={tab.id} className="rfq-tab">
+                {tab.label}
+                {tab.id === 'flags' && activeFlagCount > 0 && (
+                  <span className="rfq-tab-count">{activeFlagCount}</span>
+                )}
+              </Tabs.Tab>
+            ))}
+            <Tabs.Indicator className="rfq-tab-indicator" />
+          </Tabs.List>
         </div>
+        <Tabs.Panel value="overview" className="rfq-panel"><OverviewTab rfq={rfq} /></Tabs.Panel>
+        <Tabs.Panel value="rankings" className="rfq-panel"><LiveRankingsTab rfq={rfq} /></Tabs.Panel>
+        <Tabs.Panel value="flags" className="rfq-panel"><ComplianceFlagsTab rfqId={rfq.id} /></Tabs.Panel>
+        <Tabs.Panel value="audit" className="rfq-panel"><AuditLogTab rfqId={rfq.id} /></Tabs.Panel>
+        <Tabs.Panel value="negotiations" className="rfq-panel"><NegotiationRounds rfq={rfq} /></Tabs.Panel>
+      </Tabs.Root>
 
-        <div className="p-6">
-          {activeTab === 'overview' && <OverviewTab rfq={rfq} />}
-          {activeTab === 'rankings' && <LiveRankingsTab rfq={rfq} />}
-          {activeTab === 'flags' && <ComplianceFlagsTab rfqId={rfq.id} />}
-          {activeTab === 'audit' && <AuditLogTab rfqId={rfq.id} />}
-          {activeTab === 'negotiations' && <NegotiationRounds rfq={rfq} />}
-        </div>
-      </div>
-
-      {/* Confirm Dialogs */}
       <ConfirmDialog
         isOpen={confirmAction === 'publish'}
         title="Publish this enquiry?"
@@ -216,7 +200,7 @@ export function RfqDetail() {
         onConfirm={async () => { await closeMutation.mutateAsync() }}
         onCancel={() => setConfirmAction(null)}
       />
-    </div>
+    </section>
   )
 }
 

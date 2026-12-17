@@ -4,7 +4,7 @@ ProcureX is a web app for running competitive procurement. A buyer publishes a r
 
 ![ProcureX sign-in for the buyer and supplier workspaces](docs/screenshots/role-sign-in.jpg)
 
-[View a completed negotiation round](docs/screenshots/negotiation-award.png)
+[Buyer enquiry workspace](docs/screenshots/enquiry-workspace.jpg) · [Completed negotiation round](docs/screenshots/negotiation-award.png)
 
 ## What you can try
 
@@ -14,7 +14,7 @@ ProcureX is a web app for running competitive procurement. A buyer publishes a r
 | Supplier | Sign in with your invited account, open a single-use link, bid or revise an offer, and follow your own rank |
 | Admin | Manage accounts and review the audit trail |
 
-The backend enforces RFQ state transitions, bid revision rules, deadline extensions, and award coverage. Socket.IO publishes updates, PostgreSQL stores procurement records, and the audit log links events with SHA-256 hashes. The React frontend includes separate buyer, supplier and admin workspaces.
+The backend enforces RFQ state transitions, bid revision rules, deadline extensions, and award coverage. Socket.IO publishes updates, PostgreSQL stores procurement records, and the audit log links events with SHA-256 hashes. The React frontend includes separate buyer, supplier and admin workspaces. Enquiry tabs and confirmations use [Base UI](https://base-ui.com/) for keyboard navigation and focus management.
 
 ## Walk through a negotiation
 
@@ -26,29 +26,23 @@ The backend enforces RFQ state transitions, bid revision rules, deadline extensi
 
 ## Run locally
 
-Use Node.js 20 or newer and Docker Compose. From the repository root, open a terminal for the API:
+Use Node.js 20.12 or newer. Start Docker Desktop, then run this from the repository root in PowerShell, Command Prompt, or your usual terminal:
 
 ```sh
-cd backend
-docker compose up -d --wait
-npm ci
-cp .env.example .env
-npm run migrate
-npm run seed
 npm run dev
 ```
 
-In another terminal, start the frontend:
+The first run can take a few minutes. The launcher installs any missing dependencies, creates an ignored `backend/.env` with fresh local signing keys, starts PostgreSQL and Redis if needed, and migrates the local `procurement_dev` database. It adds the demo accounts when that database has no users. Press Ctrl+C to stop the API and frontend. The databases remain available for the next run.
 
-```sh
-cd frontend
-npm ci
-npm run dev
-```
+Open the [app](http://127.0.0.1:5173), [API health endpoint](http://127.0.0.1:3000/api/health) or [development API docs](http://127.0.0.1:3000/api/docs). The Vite server forwards API and Socket.IO requests to the configured API port. Try `buyer1@platform.local` with `Buyer@Secure123`, or `supplier1@platform.local` with `Supplier@Secure1`. Open the buyer and supplier sessions in separate browser profiles.
 
-Open the [app](http://localhost:5173), [API health endpoint](http://localhost:3000/api/health) or [development API docs](http://localhost:3000/api/docs). Vite forwards API and Socket.IO requests to port 3000. To host the UI separately, set `VITE_API_URL` to the API origin and `FRONTEND_URL` to the UI origin. A same-origin deployment should forward `/api` and `/socket.io` to the API.
+If either app port is busy, set `PORT` or `PROCUREX_WEB_PORT` in `backend/.env` and restart. Set `PROCUREX_SEED_DEMO=0` to skip demo credentials.
 
-The seed contains accounts for a disposable local database. Try `buyer1@platform.local` with `Buyer@Secure123`, or `supplier1@platform.local` with `Supplier@Secure1`. Use different browser profiles for buyer and supplier sessions.
+### Use existing services
+
+For a setup without Docker, create a database named `procurement_dev` in your local PostgreSQL and start Redis. Copy [the environment template](backend/.env.example) to `backend/.env`, set the database and Redis URLs, and replace the example signing keys with distinct random values. Run `npm run dev` from the root. For a database with another name, run `npm run setup` and `npm --prefix backend run migrate` before starting the app. To add the demo accounts to a disposable local database, run `npm --prefix backend run seed`.
+
+Use `npm run setup` to install both apps' locked dependencies, `npm run build` to compile them, and `npm test` to run the unit suites. For separate hosting, set `VITE_API_URL` to the API origin and `FRONTEND_URL` to the UI origin. A same-origin deployment should forward `/api` and `/socket.io`.
 
 ## Verification
 

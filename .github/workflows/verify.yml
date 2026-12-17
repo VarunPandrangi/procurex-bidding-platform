@@ -58,11 +58,11 @@ jobs:
           npm test
           npx playwright install --with-deps chromium
       - name: Run browser negotiation workflow
+        env:
+          PROCUREX_START_STACK: '1'
+          PROCUREX_TEST_URL: http://127.0.0.1:5173
         shell: bash
         run: |
           npm --prefix backend run migrate
           npm --prefix backend run seed
-          node backend/dist/server.js > proc-x-api.log 2>&1 &
-          trap 'kill "$!" 2>/dev/null || true' EXIT
-          curl --retry 15 --retry-connrefused --retry-delay 1 --fail --silent "$PROCUREX_API_TARGET/api/health" || { cat proc-x-api.log; exit 1; }
           npm --prefix frontend run test:e2e -- negotiation-workspace.spec.ts --reporter=line
