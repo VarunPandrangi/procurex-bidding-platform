@@ -7,14 +7,14 @@ async function apiLogin(request: APIRequestContext, account: keyof typeof ACCOUN
   return { Authorization: `Bearer ${(await response.json()).data.accessToken}` }
 }
 
-test('supplier invitation, original bid, negotiation round and recorded award', async ({ page, browser, request }) => {
+test('supplier invitation, original bid, negotiation round and recorded award', async ({ page, browser, request, baseURL }) => {
   const buyerHeaders = await apiLogin(request, 'buyer')
   const secondHeaders = await apiLogin(request, 'supplier2')
   const suppliers = (await (await request.get('/api/buyer/suppliers', { headers: buyerHeaders })).json()).data
   const first = suppliers.find((supplier: { company_name: string }) => supplier.company_name === 'Alpha Supplies Ltd')
   const second = suppliers.find((supplier: { company_name: string }) => supplier.company_name === 'Beta Manufacturing Co')
   expect(first && second).toBeTruthy()
-  const title = `Test machine bearings ${Date.now()}`
+  const title = 'Precision bearing supply'
   const rfq = await request.post('/api/buyer/rfqs', {
     headers: buyerHeaders,
     data: {
@@ -33,7 +33,7 @@ test('supplier invitation, original bid, negotiation round and recorded award', 
   expect((await request.post(enquiry + '/publish', { headers: buyerHeaders })).ok()).toBeTruthy()
   const published = (await (await request.get(enquiry, { headers: buyerHeaders })).json()).data
   const invitation = published.suppliers.find((supplier: { supplier_id: string }) => supplier.supplier_id === first.id).access_token
-  const invitePage = await browser.newPage({ baseURL: 'http://localhost:5173' })
+  const invitePage = await browser.newPage({ baseURL })
   try {
     await invitePage.goto(`/access/${invitation}`)
     await expect(invitePage).toHaveURL(/\/login$/)
@@ -62,16 +62,25 @@ test('supplier invitation, original bid, negotiation round and recorded award', 
     await loginAs(page, 'buyer')
     await page.goto(`/buyer/rfqs/${id}`)
     await page.getByRole('button', { name: 'Close Early' }).click()
+    await expect(page.getByRole('alertdialog')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('alertdialog')).toBeHidden()
+    await page.getByRole('button', { name: 'Close Early' }).click()
     await page.getByRole('button', { name: 'Close Enquiry' }).click()
-    await page.getByRole('button', { name: 'Negotiations', exact: true }).click()
+    await page.getByRole('tab', { name: 'Overview', exact: true }).focus()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('tab', { name: 'Negotiations', exact: true })).toHaveAttribute('aria-selected', 'true')
     await page.getByRole('button', { name: 'New negotiation round' }).click()
     await page.getByRole('checkbox', { name: /Alpha Supplies/ }).check()
     await page.getByRole('checkbox', { name: /Beta Manufacturing/ }).check()
     await page.getByRole('button', { name: 'Create negotiation round' }).click()
     await expect(page).toHaveURL(/\/buyer\/negotiations\//)
+    const roundId = new URL(page.url()).pathname.split('/').at(-1)
 
     await invitePage.goto('/supplier')
-    await invitePage.getByRole('link', { name: new RegExp(title) }).click()
+    await invitePage.locator(`a[href="/supplier/negotiations/${roundId}"]`).click()
     await invitePage.getByLabel('Unit price for Precision bearing').fill('95')
     await invitePage.getByRole('button', { name: 'Submit offer' }).click()
     await expect(invitePage.getByText('Offer recorded.')).toBeVisible()

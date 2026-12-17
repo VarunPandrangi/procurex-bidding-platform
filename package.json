@@ -1,0 +1,12 @@
+{
+  "name": "procurex",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "setup": "npm --prefix backend ci && npm --prefix frontend ci",
+    "dev": "node scripts/dev.mjs",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "test": "npm --prefix backend run test:unit -- --runInBand && npm --prefix frontend test"
+  }
+}

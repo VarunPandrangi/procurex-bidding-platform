@@ -41,7 +41,7 @@ async function start(): Promise<void> {
     initBidOpenScheduler();
 
     // Start server
-    httpServer.listen(PORT, () => {
+    httpServer.listen({ port: PORT, host: process.env.HOST }, () => {
       logger.info(`Server started on port ${PORT}`, {
         environment: process.env.NODE_ENV,
         port: PORT,

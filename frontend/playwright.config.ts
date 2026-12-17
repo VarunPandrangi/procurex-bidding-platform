@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
+const baseURL = process.env.PROCUREX_TEST_URL ?? 'http://localhost:5173'
+const startStack = process.env.PROCUREX_START_STACK === '1'
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: false,
@@ -10,7 +13,7 @@ export default defineConfig({
   timeout: 60_000,
 
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
@@ -24,9 +27,9 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:5173',
+    command: startStack ? 'npm --prefix .. run dev' : 'npm run dev',
+    url: startStack ? `${baseURL}/api/health` : baseURL,
     reuseExistingServer: !process.env.CI,
-    timeout: 30_000,
+    timeout: startStack ? 60_000 : 30_000,
   },
 })
