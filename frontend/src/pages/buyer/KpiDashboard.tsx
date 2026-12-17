@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import { ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { getBuyerKpis } from '../../api/rfq.api'
 
 const dateOnly = (date: Date) => date.toISOString().slice(0, 10)
@@ -11,6 +11,8 @@ function range(days: number) {
 }
 const display = (value: number | null | undefined, unit = '') =>
   value == null ? '—' : `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })}${unit}`
+const duration = (hours: number | null | undefined) =>
+  hours != null && hours < 1 ? display(hours * 60, ' min') : display(hours, ' h')
 const pageSize = 12
 
 export function KpiDashboard() {
@@ -41,7 +43,7 @@ export function KpiDashboard() {
   const cards = [
     ['Published enquiries', display(kpis?.rfq_count), 'Includes active, closed and awarded enquiries'],
     ['Supplier acceptance', display(kpis?.participation_ratio_pct, '%'), kpis ? `${kpis.accepted} accepted of ${kpis.invited} invitations` : 'Across published enquiries'],
-    ['Award cycle time', display(kpis?.cycle_time_hours, ' h'), 'Average time from publication to award'],
+    ['Award cycle time', duration(kpis?.cycle_time_hours), 'Average time from publication to award'],
     ['Savings at award', display(kpis?.savings_pct, '%'), 'Average against recorded reference prices'],
     ['Price spread', display(kpis?.price_convergence_cv, '%'), 'Average variation across comparable closed RFQs'],
   ]
@@ -94,13 +96,15 @@ export function KpiDashboard() {
             </div>
             {trend.length ? (
               <ResponsiveContainer width="100%" height={260}>
-                <BarChart data={trend}>
+                <ComposedChart data={trend}>
                   <CartesianGrid vertical={false} stroke="#e8edf2" />
                   <XAxis dataKey="week" tickFormatter={value => value.slice(5)} tick={{ fontSize: 11 }} />
                   <YAxis allowDecimals={metric === 'cycle'} tick={{ fontSize: 11 }} />
                   <Tooltip labelFormatter={week => `Week of ${week}`} />
-                  <Bar dataKey="value" name={metric === 'volume' ? 'Enquiries' : 'Average hours'} fill="#23619a" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                </BarChart>
+                  {metric === 'volume'
+                    ? <Bar dataKey="value" name="Enquiries" fill="#23619a" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                    : <Line dataKey="value" name="Average hours" stroke="#23619a" strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />}
+                </ComposedChart>
               </ResponsiveContainer>
             ) : <p className="py-8 text-sm text-text-secondary">{metric === 'cycle' ? 'Cycle time needs a recorded publication and award.' : 'No published enquiries were created in this period.'}</p>}
           </section>
@@ -121,7 +125,7 @@ export function KpiDashboard() {
                         <td className="px-4 py-3">{row.status}</td>
                         <td className="px-4 py-3">{row.status === 'DRAFT' ? '—' : `${row.accepted} / ${row.invited}`}</td>
                         <td className="px-4 py-3">{row.offers}</td>
-                        <td className="px-4 py-3">{display(row.cycle_time_hours, ' h')}</td>
+                        <td className="px-4 py-3">{duration(row.cycle_time_hours)}</td>
                         <td className="px-4 py-3">{display(row.savings_pct, '%')}</td>
                         <td className="px-4 py-3">{display(row.price_convergence_cv, '%')}</td>
                       </tr>
