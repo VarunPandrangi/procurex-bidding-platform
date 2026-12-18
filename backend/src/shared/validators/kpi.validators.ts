@@ -20,9 +20,12 @@ export type UpdateWeightsInput = z.infer<typeof updateWeightsSchema>;
 
 // ── KPI query parameters ──
 
+const kpiDate = z.union([z.string().date(), z.string().datetime({ offset: true })]);
 export const kpiQuerySchema = z.object({
-  from: z.string().optional(),
-  to: z.string().optional(),
-});
+  from: kpiDate.optional(),
+  to: kpiDate.optional(),
+}).refine(({ from, to }) => !from || !to ||
+  Date.parse(from) <= Date.parse(to) + (to.length === 10 ? 86399999 : 0),
+{ message: 'Start date must precede end date' });
 
 export type KpiQueryInput = z.infer<typeof kpiQuerySchema>;

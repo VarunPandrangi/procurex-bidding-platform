@@ -169,6 +169,22 @@ export interface BuyerKpiData {
   participation_ratio_pct: number | null
   price_convergence_cv: number | null
   rfq_count: number
+  invited: number
+  accepted: number
+  enquiries: Array<{
+    id: string
+    rfq_number: string
+    title: string
+    status: string
+    created_at: string
+    awarded_at: string | null
+    invited: number
+    accepted: number
+    offers: number
+    cycle_time_hours: number | null
+    savings_pct: number | null
+    price_convergence_cv: number | null
+  }>
 }
 
 // ─── Available Supplier (for wizard) ────────────────
