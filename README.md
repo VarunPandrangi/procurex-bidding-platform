@@ -1,5 +1,7 @@
 # ProcureX
 
+[Workflow overview](#workflow-overview) · [Quick check](#quick-check) · [Screens and results](#screens-and-results)
+
 ProcureX is a web app for running competitive procurement. A buyer publishes a request for quotation (RFQ), invited suppliers bid or negotiate, and the buyer compares offers before finalizing an award.
 
 ![ProcureX showing buyer enquiry workspace](docs/screenshots/readme-preview.jpg)
@@ -83,3 +85,30 @@ flowchart LR
 ```
 
 This workflow gives a procurement team a record of how offers changed and why an award was made. Open a buyer and supplier session side by side to see how each role's view differs.
+
+## Workflow overview
+
+![Competitive bid workflow](docs/workflow.svg)
+
+1. Publish an RFQ.
+2. Accept an invitation.
+3. Submit and rank bids.
+4. Record the award.
+
+## Quick check
+
+1. Start the local stack.
+2. Create an enquiry as a buyer.
+3. Use a supplier account to accept the invitation.
+4. Submit a bid.
+5. Open the buyer ranking before you record an award.
+
+**Expected result.** The buyer sees the supplier bid in the rankings. The audit log shows the recorded award.
+
+**If the check fails.** Use a separate session for the supplier. If the invitation was used, open the enquiry from the account that accepted it.
+
+## Screens and results
+
+![Buyer and supplier sign-in](docs/screenshots/role-sign-in.jpg)
+
+![Completed negotiation and award](docs/screenshots/negotiation-award.png)
