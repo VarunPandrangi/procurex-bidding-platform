@@ -1,6 +1,6 @@
 # ProcureX
 
-[Workflow overview](#workflow-overview) · [Quick check](#quick-check) · [Screens and results](#screens-and-results)
+[Workflow overview](#workflow-overview) · [Quick check](#quick-check)
 
 ProcureX is a web app for running competitive procurement. A buyer publishes a request for quotation (RFQ), invited suppliers bid or negotiate, and the buyer compares offers before finalizing an award.
 
@@ -28,6 +28,10 @@ The backend enforces RFQ state transitions, bid revision rules, deadline extensi
 4. Close the original enquiry as the buyer. Open **Negotiations** and invite at least two suppliers who accepted. Their follow-up offers appear separately from the original bids.
 5. Close the round, select an allocation, preview its cost, and record the final award. The parent enquiry's audit log records the decision.
 
+![Review the enquiry after you invite suppliers.](docs/screenshots/enquiry-workspace.jpg)
+
+![Review the recorded award and the final allocation.](docs/screenshots/negotiation-award.png)
+
 ## Run locally
 
 Use Node.js 20.12 or newer. Start Docker Desktop, then run this from the repository root in PowerShell, Command Prompt, or your usual terminal:
@@ -47,6 +51,8 @@ If either app port is busy, set `PORT` or `PROCUREX_WEB_PORT` in `backend/.env` 
 For a setup without Docker, create a database named `procurement_dev` in your local PostgreSQL and start Redis. Copy [the environment template](backend/.env.example) to `backend/.env`, set the database and Redis URLs, and replace the example signing keys with distinct random values. Run `npm run dev` from the root. For a database with another name, run `npm run setup` and `npm --prefix backend run migrate` before starting the app. To add the demo accounts to a disposable local database, run `npm --prefix backend run seed`.
 
 Use `npm run setup` to install both apps' locked dependencies, `npm run build` to compile them, and `npm test` to run the unit suites. For separate hosting, set `VITE_API_URL` to the API origin and `FRONTEND_URL` to the UI origin. A same-origin deployment should forward `/api` and `/socket.io`.
+
+![Choose the workspace for your account.](docs/screenshots/role-sign-in.jpg)
 
 ## Verification
 
@@ -106,9 +112,3 @@ This workflow gives a procurement team a record of how offers changed and why an
 **Expected result.** The buyer sees the supplier bid in the rankings. The audit log shows the recorded award.
 
 **If the check fails.** Use a separate session for the supplier. If the invitation was used, open the enquiry from the account that accepted it.
-
-## Screens and results
-
-![Buyer and supplier sign-in](docs/screenshots/role-sign-in.jpg)
-
-![Completed negotiation and award](docs/screenshots/negotiation-award.png)
