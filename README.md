@@ -2,7 +2,9 @@
 
 ProcureX is a web app for running competitive procurement. A buyer publishes a request for quotation (RFQ), invited suppliers bid or negotiate, and the buyer compares offers before finalizing an award.
 
-![ProcureX sign-in for the buyer and supplier workspaces](docs/screenshots/role-sign-in.jpg)
+![ProcureX showing buyer enquiry workspace](docs/screenshots/readme-preview.jpg)
+
+[ProcureX sign-in for the buyer and supplier workspaces](docs/screenshots/role-sign-in.jpg)
 
 [Buyer enquiry workspace](docs/screenshots/enquiry-workspace.jpg) · [Completed negotiation round](docs/screenshots/negotiation-award.png)
 
