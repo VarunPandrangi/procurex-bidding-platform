@@ -221,14 +221,19 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Mobile Hamburger */}
-      <button
-        onClick={() => setMobileOpen(true)}
-        className="fixed top-4 left-4 z-40 p-2 rounded-DEFAULT bg-white border border-grey-200 shadow-card md:hidden"
-        aria-label="Open navigation"
-      >
-        <List size={24} aria-hidden="true" />
-      </button>
+      <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-grey-200 bg-white px-3 py-2 md:hidden">
+        <button
+          onClick={() => setMobileOpen(true)}
+          className="p-2.5 rounded bg-white border border-grey-200"
+          aria-expanded={mobileOpen}
+          aria-controls="mobile-navigation"
+          aria-label="Open navigation"
+        >
+          <List size={24} aria-hidden="true" />
+        </button>
+
+        <span className="font-semibold text-text-primary">ProcureX</span>
+      </div>
 
       {/* Mobile Backdrop */}
       {mobileOpen && (
@@ -241,6 +246,14 @@ export function Sidebar() {
 
       {/* Mobile Sidebar */}
       <aside
+        id="mobile-navigation"
+        hidden={!mobileOpen}
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            setMobileOpen(false)
+            document.querySelector<HTMLButtonElement>('[aria-controls="mobile-navigation"]')?.focus()
+          }
+        }}
         className={cn(
           'fixed top-0 left-0 z-50 w-64 h-screen bg-white border-r border-grey-200 transition-transform duration-300 ease-out md:hidden',
           mobileOpen ? 'translate-x-0' : '-translate-x-full'

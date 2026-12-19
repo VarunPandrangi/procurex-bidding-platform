@@ -27,9 +27,10 @@ export default defineConfig({
   ],
 
   webServer: {
+    stdout: 'pipe',
     command: startStack ? 'npm --prefix .. run dev' : 'npm run dev',
     url: startStack ? `${baseURL}/api/health` : baseURL,
     reuseExistingServer: !process.env.CI,
-    timeout: startStack ? 60_000 : 30_000,
+    timeout: startStack ? 210_000 : 30_000,
   },
 })

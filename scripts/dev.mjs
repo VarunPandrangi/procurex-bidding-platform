@@ -106,8 +106,11 @@ async function startDependencies(database, redis) {
 
 function start(label, executable, args, cwd, env) {
   const child = spawn(executable, args, {
-    cwd, env, stdio: 'inherit', detached: windows, windowsHide: true,
+    cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
   });
+  // Keep both streams flowing when the launcher runs under Playwright on Windows.
+  child.stdout.pipe(process.stdout, { end: false });
+  child.stderr.pipe(process.stderr, { end: false });
   services.push(child);
   child.on('error', error => {
     console.error(label + ': ' + error.message);
@@ -145,12 +148,13 @@ function stop(code) {
 }
 
 async function waitForHealth(origin) {
-  for (let attempt = 0; attempt < 45 && !stopping; attempt++) {
+  const deadline = Date.now() + 90000;
+  while (!stopping && Date.now() < deadline) {
     const response = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(750) }).catch(() => null);
     if (response?.ok) return;
     await delay(750);
   }
-  if (!stopping) throw new Error('The API did not become ready. Check the API output above.');
+  if (!stopping) throw new Error('No health response from ' + origin + '/api/health after 90 seconds. Check the service logs above.');
 }
 
 async function main() {
@@ -189,7 +193,7 @@ async function main() {
   const webEnv = { ...process.env, PROCUREX_API_TARGET: apiOrigin };
   start('API', process.execPath, [
     'node_modules/nodemon/bin/nodemon.js', '--watch', 'src', '--ext', 'ts,json', '--exitcrash',
-    '--exec', 'node -r ts-node/register -r tsconfig-paths/register', 'src/server.ts',
+    '--exec', 'node -r ts-node/register/transpile-only -r tsconfig-paths/register', 'src/server.ts',
   ], backend, apiEnv);
   await waitForHealth(apiOrigin);
   if (stopping) return;

@@ -20,6 +20,14 @@ ProcureX is a web app for running competitive procurement. A buyer publishes a r
 
 The backend enforces RFQ state transitions, bid revision rules, deadline extensions, and award coverage. Socket.IO publishes updates, PostgreSQL stores procurement records, and the audit log links events with SHA-256 hashes. The React frontend includes separate buyer, supplier and admin workspaces. Enquiry tabs and confirmations use [Base UI](https://base-ui.com/) for keyboard navigation and focus management.
 
+### Review enquiries
+
+Open **Procurement analytics** as a buyer. Set the creation dates in UTC. The weekly chart and totals cover this date range. The table filters let you inspect unanswered enquiries, single offers, closed enquiries with offers, and awards above the reference cost. An enquiry can meet more than one condition. Select its number to review it. **Export matching rows as CSV** includes all matching pages. A blank measurement means the required data was unavailable.
+
+![Buyer analytics for two negotiated awards from the local browser tests.](docs/screenshots/procurex-analytics.jpg)
+
+The [mobile view](docs/screenshots/procurex-mobile.jpg) uses the same data. The two example records come from repeat runs of the local workflow test. **No offers** and **Single offer** count active or closed enquiries that still need a decision. A recorded negotiation award removes the enquiry from this queue, even when the parent RFQ remains closed. A dash indicates that no measurement is available. For example, price spread requires at least two comparable offers.
+
 ## Walk through a negotiation
 
 1. Sign in as the buyer, create an enquiry, and assign at least two suppliers. Save and reopen the draft to check that items and assignments persist.
@@ -53,6 +61,8 @@ For a setup without Docker, create a database named `procurement_dev` in your lo
 Use `npm run setup` to install both apps' locked dependencies, `npm run build` to compile them, and `npm test` to run the unit suites. For separate hosting, set `VITE_API_URL` to the API origin and `FRONTEND_URL` to the UI origin. A same-origin deployment should forward `/api` and `/socket.io`.
 
 ![Choose the workspace for your account.](docs/screenshots/role-sign-in.jpg)
+
+The development server transpiles TypeScript on demand. Run `npm run build` for full type checks before you ship a change.
 
 ## Verification
 

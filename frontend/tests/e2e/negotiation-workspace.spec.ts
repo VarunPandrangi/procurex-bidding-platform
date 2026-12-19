@@ -23,7 +23,7 @@ test('supplier invitation, original bid, negotiation round and recorded award', 
       supplier_ids: [first.id, second.id],
       bid_open_at: new Date(Date.now() - 60_000).toISOString(),
       bid_close_at: new Date(Date.now() + 3600_000).toISOString(),
-      items: [{ sl_no: 1, description: 'Precision bearing', uom: 'PCS', quantity: 10 }],
+      items: [{ sl_no: 1, description: 'Precision bearing', uom: 'PCS', quantity: 10, last_price: 100 }],
     },
   })
   expect(rfq.ok()).toBeTruthy()
@@ -98,6 +98,28 @@ test('supplier invitation, original bid, negotiation round and recorded award', 
     await page.getByRole('button', { name: 'Finalise award' }).click()
     await page.getByRole('button', { name: 'Record final award' }).click()
     await expect(page.getByText('Award recorded in the enquiry audit log.')).toBeVisible()
+
+    await page.goto('/buyer/kpis')
+    const award = page.locator('tr').filter({ has: page.locator(`a[href="/buyer/rfqs/${id}"]`) })
+    await expect(award).toContainText('AWARDED')
+    await expect(award).toContainText(title)
+    await expect(award.getByRole('cell', { name: '5%', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: /^Awaiting award/ }).click()
+    await expect(award).toHaveCount(0)
+    await page.getByRole('button', { name: /^All enquiries/ }).click()
+    await expect(award).toBeVisible()
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Export matching rows as CSV' }).click()
+    const report = await download
+    expect(report.suggestedFilename()).toMatch(/^enquiries-.*\.csv$/)
+    const stream = await report.createReadStream()
+    let csv = ''
+    for await (const chunk of stream) csv += chunk.toString()
+    expect(csv).toContain(`"${title}","AWARDED"`)
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible()
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(392)
   } finally {
     await invitePage.close()
   }
